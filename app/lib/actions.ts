@@ -6,7 +6,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { signIn } from '@/auth';
 import { AuthError } from 'next-auth';
-import bcrypt from "bcrypt";
+import bcrypt from 'bcrypt';
 import { getGCSClient } from './gcs';
 import sharp from 'sharp';
 import { getStreckPrice } from './data';
@@ -24,9 +24,8 @@ async function uploadToGCS(file: File, filename: string): Promise<string> {
   await fileRef.save(pngBuffer, {
     resumable: false,
     public: true,
-    metadata: { contentType: file.type }
-  }
-  );
+    metadata: { contentType: file.type },
+  });
 
   return `https://storage.googleapis.com/${bucketName}/${filename}`;
 }
@@ -46,7 +45,7 @@ export type UserState = {
     food_pref?: string[];
   };
   message?: string | null;
-}
+};
 
 export type EventState = {
   errors?: {
@@ -60,18 +59,18 @@ export type EventState = {
     responsible?: string[];
     type?: string[];
     sought_workers?: string[];
-    date?: string[],
+    date?: string[];
     notes?: string[];
-  }
-}
+  };
+};
 
 const UserFormSchema = z.object({
   id: z.string(),
   name: z.string(),
   email: z.string(),
   balance: z.coerce.number({
-    required_error: "balance is required",
-    invalid_type_error: "balance must be a number",
+    required_error: 'balance is required',
+    invalid_type_error: 'balance must be a number',
   }),
   password: z.string(),
   role: z.string(),
@@ -99,7 +98,7 @@ const EventFormSchema = z.object({
   notes: z.string(),
   workers: z.string().array(),
   reserves: z.string().array(),
-  payment: z.coerce.number()
+  payment: z.coerce.number(),
 });
 
 const TimeReportSchema = z.object({
@@ -111,15 +110,21 @@ const ItemFormSchema = z.object({
   name: z.string(),
   price: z.coerce.number(),
   price_l2: z.coerce.number(),
-  type: z.coerce.number()
+  type: z.coerce.number(),
 });
 
 const PicklistItemFormSchema = z.object({
   item_id: z.coerce.number(),
-  count: z.coerce.number()
+  count: z.coerce.number(),
 });
 
-const CreateUser = UserFormSchema.omit({ id: true, likes: true, dislikes: true, priority: true, food_pref: true });
+const CreateUser = UserFormSchema.omit({
+  id: true,
+  likes: true,
+  dislikes: true,
+  priority: true,
+  food_pref: true,
+});
 export async function createUser(prevState: UserState, formData: FormData) {
   const validatedFields = CreateUser.safeParse({
     name: formData.get('name'),
@@ -130,11 +135,10 @@ export async function createUser(prevState: UserState, formData: FormData) {
     admin: formData.get('admin'),
     title: formData.get('title'),
     nickname: formData.get('nickname'),
-
   });
 
   if (!validatedFields.success) {
-    console.error("Errors:", validatedFields.error.flatten().fieldErrors);
+    console.error('Errors:', validatedFields.error.flatten().fieldErrors);
     return {
       errors: validatedFields.error.flatten().fieldErrors,
       message: 'Missing Fields. Failed to Create Invoice',
@@ -176,11 +180,11 @@ export async function createEvent(prevState: EventState, formData: FormData) {
     type: formData.get('type'),
     sought_workers: formData.get('sought_workers'),
     notes: formData.get('notes'),
-    payment: formData.get('payment')
+    payment: formData.get('payment'),
   });
 
   if (!validatedFields.success) {
-    console.error("Errors:", validatedFields.error.flatten().fieldErrors);
+    console.error('Errors:', validatedFields.error.flatten().fieldErrors);
     return {
       errors: validatedFields.error.flatten().fieldErrors,
       message: 'Missing Fields. Failed to Create Invoice',
@@ -188,8 +192,21 @@ export async function createEvent(prevState: EventState, formData: FormData) {
   }
 
   // Prepare Data for insertion into the database
-  const { name, date, start_work_time, start_event_time, end_work_time, end_event_time, locations, responsible, type, sought_workers, notes, payment } = validatedFields.data;
-  console.log("Create Event, date:", date);
+  const {
+    name,
+    date,
+    start_work_time,
+    start_event_time,
+    end_work_time,
+    end_event_time,
+    locations,
+    responsible,
+    type,
+    sought_workers,
+    notes,
+    payment,
+  } = validatedFields.data;
+  console.log('Create Event, date:', date);
 
   try {
     await sql`
@@ -207,14 +224,20 @@ export async function createEvent(prevState: EventState, formData: FormData) {
   redirect('/dashboard/admin/events');
 }
 
-export async function createOrUpdateTimeReport(create: boolean, event_id: string, user_id: string, _: any, formData: FormData) {
+export async function createOrUpdateTimeReport(
+  create: boolean,
+  event_id: string,
+  user_id: string,
+  _: any,
+  formData: FormData,
+) {
   const validatedFields = TimeReportSchema.safeParse({
     start_time: formData.get('start_time'),
     end_time: formData.get('end_time'),
   });
 
   if (!validatedFields.success) {
-    console.error("Errors:", validatedFields.error.flatten().fieldErrors);
+    console.error('Errors:', validatedFields.error.flatten().fieldErrors);
     return {
       errors: validatedFields.error.flatten().fieldErrors,
       message: 'Missing Fields. Failed to update time report',
@@ -251,11 +274,11 @@ export async function createOrUpdateItem(id: number | null, _: any, formData: Fo
     name: formData.get('name'),
     price: formData.get('price'),
     price_l2: formData.get('price_l2'),
-    type: formData.get('type')
+    type: formData.get('type'),
   });
 
   if (!validatedFields.success) {
-    console.error("Errors:", validatedFields.error.flatten().fieldErrors);
+    console.error('Errors:', validatedFields.error.flatten().fieldErrors);
     return {
       errors: validatedFields.error.flatten().fieldErrors,
       message: 'Missing Fields. Failed to update Item',
@@ -298,7 +321,7 @@ export async function createPicklistItem(event_id: string, _: any, formData: For
   });
 
   if (!validatedFields.success) {
-    console.error("Errors:", validatedFields.error.flatten().fieldErrors);
+    console.error('Errors:', validatedFields.error.flatten().fieldErrors);
     return {
       errors: validatedFields.error.flatten().fieldErrors,
       message: 'Missing Fields. Failed to create picklist item',
@@ -321,13 +344,18 @@ export async function createPicklistItem(event_id: string, _: any, formData: For
   redirect(`/dashboard/admin/events/${event_id}/picklist`);
 }
 
-export async function updatePicklistItem(event_id: string, item_id: number, _: any, formData: FormData) {
+export async function updatePicklistItem(
+  event_id: string,
+  item_id: number,
+  _: any,
+  formData: FormData,
+) {
   const validatedFields = PicklistItemFormSchema.omit({ item_id: true }).safeParse({
     count: formData.get('count'),
   });
 
   if (!validatedFields.success) {
-    console.error("Errors:", validatedFields.error.flatten().fieldErrors);
+    console.error('Errors:', validatedFields.error.flatten().fieldErrors);
     return {
       errors: validatedFields.error.flatten().fieldErrors,
       message: 'Missing Fields. Failed to update picklist item',
@@ -352,14 +380,13 @@ export async function updatePicklistItem(event_id: string, item_id: number, _: a
   redirect(`/dashboard/admin/events/${event_id}/picklist`);
 }
 
-const UpdateUser = UserFormSchema.omit({ id: true, likes: true, dislikes: true })
+const UpdateUser = UserFormSchema.omit({ id: true, likes: true, dislikes: true });
 export async function updateUser(
   id: string,
   admin_id: string,
   prevState: UserState,
   formData: FormData,
 ) {
-
   const validatedFields = UpdateUser.safeParse({
     name: formData.get('name'),
     email: formData.get('email'),
@@ -374,18 +401,18 @@ export async function updateUser(
   });
 
   if (!validatedFields.success) {
-    console.error("Errors:", validatedFields.error.flatten().fieldErrors);
-    console.error("Balance type: ", typeof formData.get('balance'))
+    console.error('Errors:', validatedFields.error.flatten().fieldErrors);
+    console.error('Balance type: ', typeof formData.get('balance'));
     return {
       errors: validatedFields.error.flatten().fieldErrors,
       message: 'Missing Fields. Failed to update user.',
     };
   }
 
-  var { name, email, balance, password, role, admin, nickname, title, priority, food_pref } = validatedFields.data;
+  var { name, email, balance, password, role, admin, nickname, title, priority, food_pref } =
+    validatedFields.data;
   email = email.toLowerCase();
   if (priority) {
-
   } else {
     priority = 10;
   }
@@ -400,7 +427,7 @@ export async function updateUser(
   //   let r2 = await sql`
   //     SELECT
   //       *
-  //     FROM 
+  //     FROM
   //       users
   //     WHERE
   //       name ILIKE "David Schalin"
@@ -456,7 +483,7 @@ export async function updateUser(
       `;
     }
   } catch (error) {
-    console.error("Error fetching user balance for accounting purposes:", error);
+    console.error('Error fetching user balance for accounting purposes:', error);
   }
 
   if (password.length >= 6) {
@@ -467,9 +494,8 @@ export async function updateUser(
         SET name = ${name}, email = ${email}, balance = ${balance}, password = ${hashedPassword}, role = ${role}, admin = ${admin}, nickname = ${nickname}, title = ${title}, priority = ${priority}, food_pref = ${food_pref}
         WHERE id = ${id} 
       `;
-
     } catch (error) {
-      console.error("Update user error 1: ", error);
+      console.error('Update user error 1: ', error);
       return { message: 'Database Error: Failed to Update User' };
     }
   } else {
@@ -480,7 +506,7 @@ export async function updateUser(
         WHERE id = ${id}
       `;
     } catch (error) {
-      console.error("Update user error 2: ", error);
+      console.error('Update user error 2: ', error);
       return { message: 'Database Error: Failed to Update User' };
     }
   }
@@ -489,12 +515,15 @@ export async function updateUser(
   redirect('/dashboard/admin/users');
 }
 
-const UpdateProfile = UserFormSchema.omit({ id: true, balance: true, role: true, admin: true, title: true, priority: true })
-export async function updateProfile(
-  id: string,
-  prevState: UserState,
-  formData: FormData,
-) {
+const UpdateProfile = UserFormSchema.omit({
+  id: true,
+  balance: true,
+  role: true,
+  admin: true,
+  title: true,
+  priority: true,
+});
+export async function updateProfile(id: string, prevState: UserState, formData: FormData) {
   const validatedFields = UpdateProfile.safeParse({
     name: formData.get('name'),
     email: formData.get('email'),
@@ -506,7 +535,7 @@ export async function updateProfile(
   });
 
   if (!validatedFields.success) {
-    console.error("Validated fields error:", validatedFields.error.flatten().fieldErrors);
+    console.error('Validated fields error:', validatedFields.error.flatten().fieldErrors);
     return {
       errors: validatedFields.error.flatten().fieldErrors,
       message: 'Missing Fields. Failed to update user.',
@@ -585,20 +614,15 @@ export async function updateProfile(
       `;
     }
   } catch (error) {
-    console.error("Error:", error);
+    console.error('Error:', error);
     return { message: 'Database Error: Failed to Update User' };
   }
   revalidatePath('/dashboard/profile');
   return { message: 'Profilen uppdaterades!' };
 }
 
-const UpdateEvent = EventFormSchema.omit({ id: true, workers: true, reserves: true })
-export async function updateEvent(
-  id: string,
-  prevState: EventState,
-  formData: FormData,
-) {
-
+const UpdateEvent = EventFormSchema.omit({ id: true, workers: true, reserves: true });
+export async function updateEvent(id: string, prevState: EventState, formData: FormData) {
   const validatedFields = UpdateEvent.safeParse({
     name: formData.get('name'),
     date: formData.get('date'),
@@ -611,19 +635,31 @@ export async function updateEvent(
     sought_workers: formData.get('sought_workers'),
     responsible: formData.get('responsible'),
     notes: formData.get('notes'),
-    payment: formData.get('payment')
+    payment: formData.get('payment'),
   });
 
-
   if (!validatedFields.success) {
-    console.error("Errors:", validatedFields.error.flatten().fieldErrors);
+    console.error('Errors:', validatedFields.error.flatten().fieldErrors);
     return {
       errors: validatedFields.error.flatten().fieldErrors,
       message: 'Missing Fields. Failed to update event.',
     };
   }
 
-  const { name, date, start_work_time, start_event_time, end_work_time, end_event_time, locations, responsible, type, sought_workers, notes, payment } = validatedFields.data;
+  const {
+    name,
+    date,
+    start_work_time,
+    start_event_time,
+    end_work_time,
+    end_event_time,
+    locations,
+    responsible,
+    type,
+    sought_workers,
+    notes,
+    payment,
+  } = validatedFields.data;
   try {
     await sql`
       UPDATE events
@@ -642,7 +678,6 @@ export async function updateEvent(
         payment = ${payment}
       WHERE id = ${id} 
     `;
-
   } catch (error) {
     console.error('Updating event failed:', error);
     return { message: 'Database Error: Failed to Update Event' };
@@ -699,10 +734,7 @@ export async function deletePicklistItem(event_id: string, item_id: number) {
   }
 }
 
-export async function authenticate(
-  prevState: string | undefined,
-  formData: FormData,
-) {
+export async function authenticate(prevState: string | undefined, formData: FormData) {
   try {
     await signIn('credentials', formData);
   } catch (error) {
@@ -737,9 +769,8 @@ export async function strecka(id: string, num_streck: number) {
       let deduction = isSevenPack ? 100 : num_streck * spv;
       if (!isSevenPack && balance < 0) {
         deduction += num_streck * 5;
-      }
-      else if (!isSevenPack && balance - deduction < -1 * spv) {
-        const new_num = (((balance - (balance % spv)) / spv) + 1)
+      } else if (!isSevenPack && balance - deduction < -1 * spv) {
+        const new_num = (balance - (balance % spv)) / spv + 1;
         deduction += 5 * (num_streck - new_num);
       }
 
@@ -756,8 +787,8 @@ export async function strecka(id: string, num_streck: number) {
       revalidatePath('/dasboard');
     }
   } catch (error) {
-    console.error("Strecka, error:", error);
-    throw new Error("Failed to update balance");
+    console.error('Strecka, error:', error);
+    throw new Error('Failed to update balance');
   }
 }
 
@@ -777,8 +808,8 @@ export async function AddUserToEvent(event_id: string, user_id: string) {
     max_workers = res.rows[0].sought_workers;
     num_workers = res.rows[0].workers.length;
   } catch (error) {
-    console.error("Error adding user to event, error fetching event:", error);
-    throw new Error("Failed adding user to event")
+    console.error('Error adding user to event, error fetching event:', error);
+    throw new Error('Failed adding user to event');
   }
   try {
     if (num_workers >= max_workers) {
@@ -805,8 +836,8 @@ export async function AddUserToEvent(event_id: string, user_id: string) {
       `;
     }
   } catch (error) {
-    console.error("Error adding user to event:", error);
-    throw new Error("Failed adding user to event")
+    console.error('Error adding user to event:', error);
+    throw new Error('Failed adding user to event');
   }
   revalidatePath(`dashboard/events/${event_id}/see`);
 }
@@ -815,8 +846,8 @@ export async function RemoveUserFromEvent(event_id: string, user_id: string) {
   try {
     // Step 1: Fetch current workers and reserves
     const result = await sql<{
-      workers: string[],
-      reserves: string[]
+      workers: string[];
+      reserves: string[];
     }>`SELECT workers, reserves FROM events WHERE id = ${event_id}::uuid`;
 
     const { workers, reserves } = result.rows[0];
@@ -846,7 +877,7 @@ export async function RemoveUserFromEvent(event_id: string, user_id: string) {
     revalidatePath(`/dashboard/events/${event_id}/see`);
   } catch (error) {
     console.error('Error removing user from event:', error);
-    throw new Error("Failed removing user from event");
+    throw new Error('Failed removing user from event');
   }
 }
 
@@ -854,8 +885,8 @@ export async function AdminRemoveUserFromEvent(event_id: string, user_id: string
   try {
     // Step 1: Fetch current workers and reserves
     const result = await sql<{
-      workers: string[],
-      reserves: string[]
+      workers: string[];
+      reserves: string[];
     }>`SELECT workers, reserves FROM events WHERE id = ${event_id}::uuid`;
 
     const { workers, reserves } = result.rows[0];
@@ -934,7 +965,7 @@ export async function resetStrecklistaPermanent() {
     );
     `;
   } catch (error) {
-    console.error("error when reseting strecklista:", error);
+    console.error('error when reseting strecklista:', error);
   }
 }
 
@@ -948,7 +979,7 @@ export async function updateBalance(user_id: string, admin_id: string, diff: str
       WHERE
         id = ${user_id}
     `;
-    let old_balance = Number((res.rows[0].balance));
+    let old_balance = Number(res.rows[0].balance);
     let difff = Number(diff);
     let new_balance = old_balance + difff;
     await sql`
@@ -974,9 +1005,8 @@ export async function updateBalance(user_id: string, admin_id: string, diff: str
       ${admin_id}
     )
     `;
-
   } catch (error) {
-    console.error("Error updating balance of user with id:", user_id, "error:", error);
+    console.error('Error updating balance of user with id:', user_id, 'error:', error);
   }
 }
 
@@ -999,8 +1029,8 @@ export async function removeStreck(streck_id: string, user_id: string) {
     DELETE FROM streck WHERE id = ${streck_id}
     `;
   } catch (error) {
-    console.error("Error removing streck with id:", streck_id, "error:", error);
+    console.error('Error removing streck with id:', streck_id, 'error:', error);
   }
 
-  revalidatePath(`/dashboard/admin/listan/${user_id}`)
+  revalidatePath(`/dashboard/admin/listan/${user_id}`);
 }

@@ -27,17 +27,17 @@ export type DisplayUser = {
   nickname: string;
   title: string;
   priority: number;
-}
+};
 
 export type DisplayEvent = {
   name: string;
   date: string;
-}
+};
 
 export type DisplayWorkers = {
   name: string;
   nickname: string;
-}
+};
 
 export type Event = {
   id: string;
@@ -71,7 +71,7 @@ export type UsersTable = {
   image_url: string;
   balance: number;
   role: string;
-}
+};
 
 export type FormattedUsersTable = {
   id: string;
@@ -79,14 +79,14 @@ export type FormattedUsersTable = {
   email: string;
   image_url: string;
   balance: number;
-}
+};
 
 export type EventsTable = {
   id: string;
   name: string;
   date: string;
   type: number;
-}
+};
 
 export type UserField = {
   id: string;
@@ -96,7 +96,7 @@ export type UserField = {
 export type EventField = {
   id: string;
   name: string;
-}
+};
 
 export type UserForm = {
   id: string;
@@ -114,7 +114,7 @@ export type UserForm = {
   title: string;
   priority: number;
   food_pref: string;
-}
+};
 
 export type EventForm = {
   id: string;
@@ -127,7 +127,7 @@ export type EventForm = {
   responsible: string;
   type: number;
   sought_workers: number;
-  date: string,
+  date: string;
   notes: string;
   workers: string[];
   reserves: string[];
@@ -137,20 +137,20 @@ export type EventForm = {
 export type Setting = {
   key: string;
   value: string;
-}
+};
 
 export type UpdateBalanceForm = {
   user_id: string;
   diff: string;
   admin_id: string;
-}
+};
 
 export type TimeReport = {
   event_id: string;
   user_id: string;
   start_time: string;
   end_time: string;
-}
+};
 
 export type Item = {
   id: number;
@@ -158,11 +158,11 @@ export type Item = {
   price: number;
   price_l2: number;
   type: number;
-}
+};
 
 export type PicklistItem = {
   // event_id: string;
   item_id: number;
   name: string;
   count: number;
-}
+};

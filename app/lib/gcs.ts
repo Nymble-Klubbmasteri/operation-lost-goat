@@ -5,10 +5,10 @@ import { writeFileSync } from 'fs';
 import path from 'path';
 
 export function getGCSClient() {
-  if (!process.env.GCS_KEY_BASE64) throw new Error("Missing GCS_KEY_BASE64");
+  if (!process.env.GCS_KEY_BASE64) throw new Error('Missing GCS_KEY_BASE64');
 
   const credentials = JSON.parse(
-    Buffer.from(process.env.GCS_KEY_BASE64, 'base64').toString('utf8')
+    Buffer.from(process.env.GCS_KEY_BASE64, 'base64').toString('utf8'),
   );
 
   return new Storage({

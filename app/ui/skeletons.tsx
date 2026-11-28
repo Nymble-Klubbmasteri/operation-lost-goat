@@ -4,9 +4,7 @@ const shimmer =
 
 export function CardSkeleton() {
   return (
-    <div
-      className={`${shimmer} relative overflow-hidden rounded-xl bg-gray-100 p-2 shadow-sm`}
-    >
+    <div className={`${shimmer} relative overflow-hidden rounded-xl bg-gray-100 p-2 shadow-sm`}>
       <div className="flex p-4">
         <div className="h-5 w-5 rounded-md bg-gray-200" />
         <div className="ml-2 h-6 w-16 rounded-md bg-gray-200 text-sm font-medium" />
@@ -32,9 +30,7 @@ export function CardsSkeleton() {
 export default function DashboardSkeleton() {
   return (
     <>
-      <div
-        className={`${shimmer} relative mb-4 h-8 w-36 overflow-hidden rounded-md bg-gray-100`}
-      />
+      <div className={`${shimmer} relative mb-4 h-8 w-36 overflow-hidden rounded-md bg-gray-100`} />
       <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
         <CardSkeleton />
         <CardSkeleton />
@@ -103,7 +99,7 @@ export function UsersTableSkeleton() {
   return (
     <div className="mt-6 flow-root">
       <div className="inline-block min-w-full align-middle">
-        <div className="rounded-lg bg-surface-light dark:bg-surface-dark p-2 md:pt-0">
+        <div className="rounded-lg bg-surface-light p-2 dark:bg-surface-dark md:pt-0">
           <div className="md:hidden">
             <UsersMobileSkeleton />
             <UsersMobileSkeleton />
@@ -127,10 +123,7 @@ export function UsersTableSkeleton() {
                 <th scope="col" className="px-3 py-5 font-medium">
                   Roll
                 </th>
-                <th
-                  scope="col"
-                  className="relative pb-4 pl-3 pr-6 pt-2 sm:pr-6"
-                >
+                <th scope="col" className="relative pb-4 pl-3 pr-6 pt-2 sm:pr-6">
                   <span className="sr-only">Edit</span>
                 </th>
               </tr>
@@ -200,7 +193,7 @@ export function EventsTableSkeleton() {
   return (
     <div className="mt-6 flow-root">
       <div className="inline-block min-w-full align-middle">
-        <div className="rounded-lg bg-surface-light dark:bg-surface-dark p-2 md:pt-0">
+        <div className="rounded-lg bg-surface-light p-2 dark:bg-surface-dark md:pt-0">
           <div className="md:hidden">
             <EventsMobileSkeleton />
             <EventsMobileSkeleton />
@@ -218,10 +211,7 @@ export function EventsTableSkeleton() {
                 <th scope="col" className="px-3 py-5 font-medium">
                   Datum
                 </th>
-                <th
-                  scope="col"
-                  className="relative pb-4 pl-3 pr-6 pt-2 sm:pr-6"
-                >
+                <th scope="col" className="relative pb-4 pl-3 pr-6 pt-2 sm:pr-6">
                   <span className="sr-only">Edit</span>
                 </th>
               </tr>
@@ -265,7 +255,6 @@ export function BalanceMobileSkeleton() {
   );
 }
 
-
 export function BalanceTableRowSkeleton() {
   return (
     <tr className="w-full border-b border-gray-100 last-of-type:border-none [&:first-child>td:first-child]:rounded-tl-lg [&:first-child>td:last-child]:rounded-tr-lg [&:last-child>td:first-child]:rounded-bl-lg [&:last-child>td:last-child]:rounded-br-lg">
@@ -292,7 +281,7 @@ export function BalanceTableSkeleton() {
   return (
     <div className="mt-6 flow-root">
       <div className="inline-block min-w-full align-middle">
-        <div className="rounded-lg bg-surface-light dark:bg-surface-dark p-2 md:pt-0">
+        <div className="rounded-lg bg-surface-light p-2 dark:bg-surface-dark md:pt-0">
           <div className="md:hidden">
             <BalanceMobileSkeleton />
             <BalanceMobileSkeleton />
@@ -310,10 +299,7 @@ export function BalanceTableSkeleton() {
                 <th scope="col" className="px-3 py-5 font-medium">
                   Saldo
                 </th>
-                <th
-                  scope="col"
-                  className="relative pb-4 pl-3 pr-6 pt-2 sm:pr-6"
-                >
+                <th scope="col" className="relative pb-4 pl-3 pr-6 pt-2 sm:pr-6">
                   <span className="sr-only">Edit</span>
                 </th>
               </tr>
@@ -371,7 +357,7 @@ export function ItemsTableSkeleton() {
   return (
     <div className="mt-6 flow-root">
       <div className="inline-block min-w-full align-middle">
-        <div className="rounded-lg bg-surface-light dark:bg-surface-dark p-2 md:pt-0">
+        <div className="rounded-lg bg-surface-light p-2 dark:bg-surface-dark md:pt-0">
           <table className="min-w-full text-white">
             <thead className="rounded-lg text-left text-sm font-normal">
               <tr>
@@ -387,10 +373,7 @@ export function ItemsTableSkeleton() {
                 <th scope="col" className="px-3 py-5 font-medium">
                   Typ
                 </th>
-                <th
-                  scope="col"
-                  className="relative pb-4 pl-3 pr-6 pt-2 sm:pr-6"
-                >
+                <th scope="col" className="relative pb-4 pl-3 pr-6 pt-2 sm:pr-6">
                   <span className="sr-only">Edit</span>
                 </th>
               </tr>

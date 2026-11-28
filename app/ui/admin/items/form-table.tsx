@@ -13,7 +13,7 @@ export default async function FormTable({
   return (
     <div className="mt-6 flow-root">
       <div className="inline-block min-w-full align-middle">
-        <div className="rounded-lg bg-surface-light dark:bg-surface-dark p-2">
+        <div className="rounded-lg bg-surface-light p-2 dark:bg-surface-dark">
           {items?.map((item) => (
             <UpdateRowForm key={`form-${item.id}`} id={item.id} />
           ))}

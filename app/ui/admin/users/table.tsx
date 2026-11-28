@@ -22,23 +22,16 @@ export default async function UsersTable({
 
   const session = await auth();
   if (!session?.user.id) {
-    return (
-      <h1 className={`${lusitana.className} mb-4 text-xl md:text-2xl`}>
-        Du har inget id!
-      </h1>
-    );
+    return <h1 className={`${lusitana.className} mb-4 text-xl md:text-2xl`}>Du har inget id!</h1>;
   }
 
   return (
     <div className="mt-6 flow-root">
       <div className="inline-block min-w-full align-middle">
-        <div className="rounded-lg bg-surface-light dark:bg-surface-dark p-2 md:pt-0">
+        <div className="rounded-lg bg-surface-light p-2 dark:bg-surface-dark md:pt-0">
           <div className="md:hidden">
             {users?.map((user) => (
-              <div
-                key={user.id}
-                className="mb-2 w-full rounded-md bg-white dark:bg-gray-800 p-4"
-              >
+              <div key={user.id} className="mb-2 w-full rounded-md bg-white p-4 dark:bg-gray-800">
                 <div className="flex items-center justify-between border-b pb-4">
                   <div className="mb-2 flex items-center">
                     <p>{user.name}</p>
@@ -47,12 +40,8 @@ export default async function UsersTable({
                 </div>
                 <div className="flex w-full items-center justify-between pt-4">
                   <div>
-                    <p className="text-xl font-medium">
-                      {(user.balance)}
-                    </p>
-                    <p className="text-xl font-medium">
-                      {(user.role)}
-                    </p>
+                    <p className="text-xl font-medium">{user.balance}</p>
+                    <p className="text-xl font-medium">{user.role}</p>
                   </div>
                   <div className="flex justify-end gap-2">
                     <UpdateUser id={user.id} />
@@ -137,15 +126,9 @@ export default async function UsersTable({
                       <p>{user.name}</p>
                     </div>
                   </td>
-                  <td className="whitespace-nowrap px-3 py-3">
-                    {user.email}
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-3">
-                    {(user.balance)}
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-3">
-                    {(user.role)}
-                  </td>
+                  <td className="whitespace-nowrap px-3 py-3">{user.email}</td>
+                  <td className="whitespace-nowrap px-3 py-3">{user.balance}</td>
+                  <td className="whitespace-nowrap px-3 py-3">{user.role}</td>
 
                   {/* <td className="whitespace-nowrap px-3 py-3">
                     <InvoiceStatus status={user.status} />

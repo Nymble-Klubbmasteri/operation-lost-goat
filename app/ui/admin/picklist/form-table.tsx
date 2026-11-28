@@ -11,9 +11,13 @@ export default async function FormTable({
   return (
     <div className="flow-root">
       <div className="inline-block min-w-full">
-        <div className="rounded-lg bg-surface-light dark:bg-surface-dark p-2 md:pt-0">
+        <div className="rounded-lg bg-surface-light p-2 dark:bg-surface-dark md:pt-0">
           {picklist?.map((item) => (
-            <UpdateRowForm key={`form-${item.item_id}`} event_id={event_id} item_id={item.item_id} />
+            <UpdateRowForm
+              key={`form-${item.item_id}`}
+              event_id={event_id}
+              item_id={item.item_id}
+            />
           ))}
           <table className="min-w-full text-gray-900 dark:text-gray-100">
             <thead className="rounded-lg text-left text-sm font-normal">

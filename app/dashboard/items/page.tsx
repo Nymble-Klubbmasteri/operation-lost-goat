@@ -36,11 +36,7 @@ export default async function Page({
 
   return (
     <main>
-      <Breadcrumbs
-        breadcrumbs={[
-          { label: 'Sortiment', href: '/dashboard/items', active: true },
-        ]}
-      />
+      <Breadcrumbs breadcrumbs={[{ label: 'Sortiment', href: '/dashboard/items', active: true }]} />
       <div className="mt-4 flex items-center justify-between gap-2 md:mt-8">
         <Search placeholder="Sök bland sortiment..." />
       </div>

@@ -6,15 +6,7 @@
   "semi": true,
   "sortTailwindcss": {
     "config": "./tailwind.config.ts",
-    "functions": [
-      "clsx"
-    ]
+    "functions": ["clsx"]
   },
-  "ignorePatterns": [
-    ".next/**",
-    "out/**",
-    "build/**",
-    "coverage/**",
-    "next-env.d.ts"
-  ]
+  "ignorePatterns": [".next/**", "out/**", "build/**", "coverage/**", "next-env.d.ts"]
 }

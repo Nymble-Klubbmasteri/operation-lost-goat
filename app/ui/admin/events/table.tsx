@@ -15,18 +15,17 @@ export default async function EventsTable({
   return (
     <div className="mt-6 flow-root">
       <div className="inline-block min-w-full align-middle">
-        <div className="rounded-lg bg-surface-light dark:bg-surface-dark p-2 md:pt-0">
+        <div className="rounded-lg bg-surface-light p-2 dark:bg-surface-dark md:pt-0">
           <div className="md:hidden">
             {events?.map((event) => (
-              <div
-                key={event.id}
-                className="mb-2 w-full rounded-md bg-white dark:bg-gray-800 p-4"
-              >
+              <div key={event.id} className="mb-2 w-full rounded-md bg-white p-4 dark:bg-gray-800">
                 <div className="flex items-center justify-between border-b pb-4">
                   <div className="mb-2 flex items-center">
                     <p>{event.name}</p>
                   </div>
-                  <p className="text-sm text-gray-500 dark:text-gray-400">{formatDateToLocal(event.date)}</p>
+                  <p className="text-sm text-gray-500 dark:text-gray-400">
+                    {formatDateToLocal(event.date)}
+                  </p>
                 </div>
                 <div className="flex w-full items-center justify-between pt-4">
                   <div className="flex justify-end gap-2">
@@ -63,9 +62,7 @@ export default async function EventsTable({
                       <p>{event.name}</p>
                     </div>
                   </td>
-                  <td className="whitespace-nowrap px-3 py-3">
-                    {formatDateToLocal(event.date)}
-                  </td>
+                  <td className="whitespace-nowrap px-3 py-3">{formatDateToLocal(event.date)}</td>
                   <td className="whitespace-nowrap py-3 pl-6 pr-3">
                     <div className="flex justify-end gap-3">
                       <ChangePicklist id={event.id} />

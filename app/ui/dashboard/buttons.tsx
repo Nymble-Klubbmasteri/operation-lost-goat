@@ -1,11 +1,11 @@
 'use client';
 import { strecka } from '@/app/lib/actions';
-import can from '@/app/icons/favicon-96x96.png'
+import can from '@/app/icons/favicon-96x96.png';
 import Image from 'next/image';
 import { useRef, useState } from 'react';
 import { useSession } from 'next-auth/react';
 
-export function Strecka({ id, role }: { id: string, role: string }) {
+export function Strecka({ id, role }: { id: string; role: string }) {
   const [showConfirmation, setShowConfirmation] = useState(false);
   const [amount, setAmount] = useState<number | ''>(1);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -14,7 +14,6 @@ export function Strecka({ id, role }: { id: string, role: string }) {
   const { data: session } = useSession();
   const userId = id ?? session?.user?.id;
   const userRole = role ?? session?.user?.role;
-
 
   if (!userId || !userRole) {
     return <div>Session expired. Ladda om sidan för att fortsätta.</div>;
@@ -37,19 +36,17 @@ export function Strecka({ id, role }: { id: string, role: string }) {
       setShowConfirmation(false);
       setAmount(1);
     } catch {
-      setError('Kunde inte spara streckningen. Ladda om sidan och kontrollera ditt saldo innan du försöker igen.');
+      setError(
+        'Kunde inte spara streckningen. Ladda om sidan och kontrollera ditt saldo innan du försöker igen.',
+      );
     } finally {
       submitting.current = false;
       setIsSubmitting(false);
     }
   };
 
-  if (role === "Killing" || role === "Inaktiv" || role === "Utesluten") {
-    return (
-      <div>
-        Din roll har inte behörighet att strecka.
-      </div>
-    )
+  if (role === 'Killing' || role === 'Inaktiv' || role === 'Utesluten') {
+    return <div>Din roll har inte behörighet att strecka.</div>;
   }
 
   const handleButtonClick = (e: React.MouseEvent) => {
@@ -74,44 +71,56 @@ export function Strecka({ id, role }: { id: string, role: string }) {
       <button
         onClick={handleButtonClick}
         disabled={isSubmitting}
-        className='flex h-16 items-center rounded-lg bg-blue-600 px-4 text-sm font-medium text-white transition-colors hover:bg-blue-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 w-full justify-center gap-3 disabled:opacity-50 disabled:cursor-not-allowed'
+        className="flex h-16 w-full items-center justify-center gap-3 rounded-lg bg-blue-600 px-4 text-sm font-medium text-white transition-colors hover:bg-blue-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-50"
       >
         <Image
           src={can}
           className="h-10 w-10 sm:h-[60px] sm:w-[60px]"
           width={60}
           height={60}
-          alt=''
+          alt=""
         />
-        <span className="text-lg text-center">Strecka</span>
+        <span className="text-center text-lg">Strecka</span>
         <Image
           src={can}
           className="h-10 w-10 sm:h-[60px] sm:w-[60px]"
           width={60}
           height={60}
-          alt=''
+          alt=""
         />
       </button>
 
       {/* Confirmation Modal with Form */}
       {showConfirmation && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
-          <fieldset disabled={isSubmitting} className="bg-surface-light dark:bg-surface-dark p-6 rounded-lg shadow-lg max-h-[calc(100dvh-2rem)] w-full min-w-0 max-w-sm overflow-y-auto">
-            <h3 className="text-lg font-bold mb-4">Bekräfta streckning</h3>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 p-4">
+          <fieldset
+            disabled={isSubmitting}
+            className="max-h-[calc(100dvh-2rem)] w-full min-w-0 max-w-sm overflow-y-auto rounded-lg bg-surface-light p-6 shadow-lg dark:bg-surface-dark"
+          >
+            <h3 className="mb-4 text-lg font-bold">Bekräfta streckning</h3>
 
-            {error && <p role="alert" className="mb-4 text-red-600 dark:text-red-400">{error}</p>}
+            {error && (
+              <p role="alert" className="mb-4 text-red-600 dark:text-red-400">
+                {error}
+              </p>
+            )}
 
             <form action={handleStrecka} aria-busy={isSubmitting}>
               <div className="mb-4">
-                <label htmlFor="amount" className="block text-sm font-medium text-text-light dark:text-text-dark mb-1">
+                <label
+                  htmlFor="amount"
+                  className="mb-1 block text-sm font-medium text-text-light dark:text-text-dark"
+                >
                   Antal streck:
                 </label>
                 <div className="flex items-center">
                   <button
                     type="button"
                     aria-label="Minska antal streck"
-                    onClick={() => setAmount(prev => Math.max(1, Math.min(1000, Math.trunc(prev || 1) - 1)))}
-                    className="min-h-[44px] min-w-[44px] px-3 py-2 bg-gray-200 text-gray-900 hover:bg-gray-300 dark:bg-gray-800 dark:text-gray-100 dark:hover:bg-gray-600 rounded-l-md"
+                    onClick={() =>
+                      setAmount((prev) => Math.max(1, Math.min(1000, Math.trunc(prev || 1) - 1)))
+                    }
+                    className="min-h-[44px] min-w-[44px] rounded-l-md bg-gray-200 px-3 py-2 text-gray-900 hover:bg-gray-300 dark:bg-gray-800 dark:text-gray-100 dark:hover:bg-gray-600"
                   >
                     -
                   </button>
@@ -124,16 +133,18 @@ export function Strecka({ id, role }: { id: string, role: string }) {
                     step="1"
                     required
                     inputMode="numeric"
-                    placeholder='1'
+                    placeholder="1"
                     value={amount}
                     onChange={handleAmountChange}
-                    className="h-11 w-20 text-base text-black text-center border-t border-b border-gray-300 dark:border-gray-600 py-1"
+                    className="h-11 w-20 border-b border-t border-gray-300 py-1 text-center text-base text-black dark:border-gray-600"
                   />
                   <button
                     type="button"
                     aria-label="Öka antal streck"
-                    onClick={() => setAmount(prev => Math.max(1, Math.min(1000, Math.trunc(prev || 0) + 1)))}
-                    className="min-h-[44px] min-w-[44px] px-3 py-2 bg-gray-200 text-gray-900 hover:bg-gray-300 dark:bg-gray-800 dark:text-gray-100 dark:hover:bg-gray-600 rounded-r-md"
+                    onClick={() =>
+                      setAmount((prev) => Math.max(1, Math.min(1000, Math.trunc(prev || 0) + 1)))
+                    }
+                    className="min-h-[44px] min-w-[44px] rounded-r-md bg-gray-200 px-3 py-2 text-gray-900 hover:bg-gray-300 dark:bg-gray-800 dark:text-gray-100 dark:hover:bg-gray-600"
                   >
                     +
                   </button>
@@ -141,20 +152,22 @@ export function Strecka({ id, role }: { id: string, role: string }) {
               </div>
 
               <p className="mb-6">
-                {amount === '' ? 'Ange antal streck för att fortsätta.' : `Är du säker på att du vill strecka ${amount === 777 ? 7 : amount} gång(er)?`}
+                {amount === ''
+                  ? 'Ange antal streck för att fortsätta.'
+                  : `Är du säker på att du vill strecka ${amount === 777 ? 7 : amount} gång(er)?`}
               </p>
 
               <div className="flex justify-end space-x-3">
                 <button
                   type="button"
                   onClick={handleCancel}
-                  className="min-h-[44px] px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-text-light dark:text-text-dark hover:bg-gray-100 dark:hover:bg-gray-600"
+                  className="min-h-[44px] rounded-md border border-gray-300 px-4 py-2 text-text-light hover:bg-gray-100 dark:border-gray-600 dark:text-text-dark dark:hover:bg-gray-600"
                 >
                   Avbryt
                 </button>
                 <button
                   type="submit"
-                  className="min-h-[44px] px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="min-h-[44px] rounded-md bg-blue-600 px-4 py-2 text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {isSubmitting ? 'Sparar...' : 'Bekräfta'}
                 </button>

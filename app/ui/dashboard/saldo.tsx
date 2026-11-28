@@ -1,30 +1,19 @@
 import { fetchBalanceByID, getNumStreckUser, getSwishNumber } from '@/app/lib/data';
 
-export default async function SaldoBox({ id, role }: { id: string, role: string }) {
+export default async function SaldoBox({ id, role }: { id: string; role: string }) {
   const balance = await fetchBalanceByID(id);
   const num_streck = await getNumStreckUser(id);
 
   if (!balance) {
-    return (
-      <div>
-        Hittade inte ditt saldo...
-      </div>
-    );
+    return <div>Hittade inte ditt saldo...</div>;
   }
 
   if (!num_streck) {
-    return (
-      <div>
-        Hittade inte ditt saldo...
-      </div>
-    );
+    return <div>Hittade inte ditt saldo...</div>;
   }
 
-  if (role === "Killing" || role === "Inaktiv" || role === "Utesluten") {
-    return (
-      <div>
-      </div>
-    )
+  if (role === 'Killing' || role === 'Inaktiv' || role === 'Utesluten') {
+    return <div></div>;
   }
 
   let sn = await getSwishNumber();
@@ -53,11 +42,15 @@ export default async function SaldoBox({ id, role }: { id: string, role: string 
       <dl className="mt-3 grid grid-cols-2 gap-4 border-t border-gray-300 pt-4 dark:border-gray-600">
         <div className="min-w-0">
           <dt className="text-sm font-medium text-gray-600 dark:text-gray-300">Ditt saldo</dt>
-          <dd className="mt-1 text-2xl font-bold tabular-nums">{balance.balance !== null ? `${balance.balance} kr` : '—'}</dd>
+          <dd className="mt-1 text-2xl font-bold tabular-nums">
+            {balance.balance !== null ? `${balance.balance} kr` : '—'}
+          </dd>
         </div>
         <div className="min-w-0">
           <dt className="text-sm font-medium text-gray-600 dark:text-gray-300">Antal streck</dt>
-          <dd className="mt-1 text-2xl font-bold tabular-nums">{num_streck.streck_count !== null ? `${num_streck.streck_count}` : '—'}</dd>
+          <dd className="mt-1 text-2xl font-bold tabular-nums">
+            {num_streck.streck_count !== null ? `${num_streck.streck_count}` : '—'}
+          </dd>
         </div>
       </dl>
     </div>

@@ -1,7 +1,13 @@
 import { lusitana } from '@/app/ui/fonts';
 import { Metadata } from 'next';
 import { auth } from '@/auth';
-import { countAllStreck, getFlipperCode, getSkoldCode, getStreckPrice, getSwishNumber } from '@/app/lib/data';
+import {
+  countAllStreck,
+  getFlipperCode,
+  getSkoldCode,
+  getStreckPrice,
+  getSwishNumber,
+} from '@/app/lib/data';
 import EditForm from '@/app/ui/admin/administration/edit-form';
 import ResetButton from '@/app/ui/admin/administration/reset-button';
 
@@ -13,17 +19,11 @@ export default async function Page() {
   const session = await auth();
   if (!session?.user.role) {
     return (
-      <h1 className={`${lusitana.className} mb-4 text-xl md:text-2xl`}>
-        Du har ingen roll! :(
-      </h1>
+      <h1 className={`${lusitana.className} mb-4 text-xl md:text-2xl`}>Du har ingen roll! :(</h1>
     );
   }
   if (session.user.admin !== 'Yes') {
-    return (
-      <h1 className={`${lusitana.className} mb-4 text-xl md:text-2xl`}>
-        Du är inte admin!
-      </h1>
-    );
+    return <h1 className={`${lusitana.className} mb-4 text-xl md:text-2xl`}>Du är inte admin!</h1>;
   }
 
   const sp = await getStreckPrice();
@@ -40,7 +40,6 @@ export default async function Page() {
       <EditForm setting={fk!} />
       {/* Uncomment below when ready to launch */}
       {/* <ResetButton /> */}
-
     </div>
   );
 }

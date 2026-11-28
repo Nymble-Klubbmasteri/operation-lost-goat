@@ -12,21 +12,13 @@ export default async function Page() {
   const session = await auth();
 
   if (!session?.user.id) {
-    return (
-      <div>
-        Huh?
-      </div>
-    );
+    return <div>Huh?</div>;
   }
 
   const events = await fetchUserEvents(session.user.id);
   return (
     <main>
-      <Breadcrumbs
-        breadcrumbs={[
-          { label: 'Schema', href: '/dashboard/schedule', active: true },
-        ]}
-      />
+      <Breadcrumbs breadcrumbs={[{ label: 'Schema', href: '/dashboard/schedule', active: true }]} />
       <Table events={events} user_id={session.user.id} />
     </main>
   );

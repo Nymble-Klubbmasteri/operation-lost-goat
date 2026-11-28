@@ -21,15 +21,15 @@ This project uses [`next/font`](https://nextjs.org/docs/basic-features/font-opti
 
 Use Node.js 24 and install the locked dependencies with `npm ci`.
 
-| Command | Purpose |
-| --- | --- |
-| `npm run lint` | Run Oxlint; warnings fail the check. |
-| `npm run lint:fix` | Apply safe lint fixes. |
-| `npm run format` | Format supported files with Oxfmt, including Tailwind class sorting. |
-| `npm run format:check` | Check formatting without changing files. |
-| `npm run typecheck` | Run TypeScript checks without requiring a build or production credentials. |
-| `npm test` | Run the regression tests with mocked saves and database calls. |
-| `npm run check` | Run lint, formatting, type checks and tests. |
+| Command                | Purpose                                                                    |
+| ---------------------- | -------------------------------------------------------------------------- |
+| `npm run lint`         | Run Oxlint; warnings fail the check.                                       |
+| `npm run lint:fix`     | Apply safe lint fixes.                                                     |
+| `npm run format`       | Format supported files with Oxfmt, including Tailwind class sorting.       |
+| `npm run format:check` | Check formatting without changing files.                                   |
+| `npm run typecheck`    | Run TypeScript checks without requiring a build or production credentials. |
+| `npm test`             | Run the regression tests with mocked saves and database calls.             |
+| `npm run check`        | Run lint, formatting, type checks and tests.                               |
 
 GitHub Actions runs `npm run check` for pull requests and pushes to `main`.
 `npm run build` runs Oxlint and the formatting check before building Next.js.
@@ -49,24 +49,24 @@ excluded through `.gitignore` and the tools' `ignorePatterns` settings.
 
 ## **TODO MVP:**
 
-* [X] Streck ska sparas
-* [X] Rollbaserade förändringar
-* [X] Skriva upp sig på event
-* [X] Se vilka som är uppskrivna på event
-* [X] Inte kunna signa upp sig till event som är passerade
-* [X] Inte kunna signa upp sig till event som man inte får jobba
-* [X] Inte kunna signa upp sig till event som är fyllda
-* [X] Inte kunna ta bort sig 3 dar innan event
-* [X] Faktiskt gömma admin & marskalkssaker
-* [X] Inte kunna sätta lösenord kortare än 6 karaktärer
-* [X] Edit profile text
-* [X] Inte kunna se event som man inte ska kunna se (killing för betalpass osv)
-* [X] Admin kan ta bort användare från event
+- [x] Streck ska sparas
+- [x] Rollbaserade förändringar
+- [x] Skriva upp sig på event
+- [x] Se vilka som är uppskrivna på event
+- [x] Inte kunna signa upp sig till event som är passerade
+- [x] Inte kunna signa upp sig till event som man inte får jobba
+- [x] Inte kunna signa upp sig till event som är fyllda
+- [x] Inte kunna ta bort sig 3 dar innan event
+- [x] Faktiskt gömma admin & marskalkssaker
+- [x] Inte kunna sätta lösenord kortare än 6 karaktärer
+- [x] Edit profile text
+- [x] Inte kunna se event som man inte ska kunna se (killing för betalpass osv)
+- [x] Admin kan ta bort användare från event
 
 ## TODO:
 
-* [X] Topplista på streck
-* [X] Bilder
-* [X] Likes/Dislikes
-* [X] Utsida
-* [X] Hur många streck streckades senaste 24 timmarna
+- [x] Topplista på streck
+- [x] Bilder
+- [x] Likes/Dislikes
+- [x] Utsida
+- [x] Hur många streck streckades senaste 24 timmarna
