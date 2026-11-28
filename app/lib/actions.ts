@@ -716,6 +716,10 @@ export async function authenticate(
 
 export async function strecka(id: string, num_streck: number) {
   try {
+    // 777 is the seven-pack code, not a request for 777 individual streck.
+    const isSevenPack = num_streck === 777;
+    if (isSevenPack) num_streck = 7;
+
     const sp = await getStreckPrice();
     let spv = 20;
     if (sp?.value) {
@@ -730,11 +734,11 @@ export async function strecka(id: string, num_streck: number) {
       const balance = result.rows[0]?.balance ?? 0;
 
       // Determine the deduction amount
-      let deduction = num_streck * spv;
-      if (balance < 0) {
+      let deduction = isSevenPack ? 100 : num_streck * spv;
+      if (!isSevenPack && balance < 0) {
         deduction += num_streck * 5;
       }
-      else if (balance - deduction < -1 * spv) {
+      else if (!isSevenPack && balance - deduction < -1 * spv) {
         const new_num = (((balance - (balance % spv)) / spv) + 1)
         deduction += 5 * (num_streck - new_num);
       }
