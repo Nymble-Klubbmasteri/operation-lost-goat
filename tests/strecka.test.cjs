@@ -1,0 +1,102 @@
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { test } = require('node:test');
+const vm = require('node:vm');
+const ts = require('typescript');
+
+// Exercise the real component handlers with deferred saves and a minimal hook host.
+function setup() {
+  const slots = [];
+  let cursor = 0;
+  const calls = [];
+  const react = {
+    useState(initial) {
+      const index = cursor++;
+      if (!(index in slots)) slots[index] = initial;
+      return [slots[index], value => {
+        slots[index] = typeof value === 'function' ? value(slots[index]) : value;
+      }];
+    },
+    useRef(initial) {
+      const index = cursor++;
+      if (!(index in slots)) slots[index] = { current: initial };
+      return slots[index];
+    },
+  };
+  const exports = {};
+  const source = ts.transpileModule(readFileSync('app/ui/dashboard/buttons.tsx', 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+  }).outputText;
+  vm.runInNewContext(source, {
+    exports,
+    require(name) {
+      if (name === 'react') return react;
+      if (name === 'react/jsx-runtime') return require(name);
+      if (name === 'next-auth/react') return { useSession: () => ({ data: null }) };
+      if (name === 'next/image') return { default: 'img' };
+      if (name.endsWith('.png')) return { default: '' };
+      if (name === '@/app/lib/actions') return {
+        strecka: (id, amount) => new Promise((resolve, reject) => calls.push({ id, amount, resolve, reject })),
+      };
+      throw new Error(`Unexpected import: ${name}`);
+    },
+  });
+  function render() {
+    cursor = 0;
+    return exports.Strecka({ id: 'test-user', role: 'Marskalk' });
+  }
+  function find(node, predicate) {
+    if (!node || typeof node !== 'object') return;
+    if (predicate(node)) return node;
+    for (const child of [node.props?.children].flat(Infinity)) {
+      const found = find(child, predicate);
+      if (found) return found;
+    }
+  }
+  const byType = (tree, type) => find(tree, node => node.type === type);
+  byType(render(), 'button').props.onClick({ preventDefault() {} });
+  return { render, find, byType, calls };
+}
+
+test('rapid submissions save once, lock controls, and allow a later intentional streck', async () => {
+  const h = setup();
+  const form = { get: () => '1' };
+  const submit = h.byType(h.render(), 'form').props.action;
+  const first = submit(form);
+  await submit(form); // Same handler, before the pending render.
+  assert.equal(h.calls.length, 1);
+  assert.equal(h.calls[0].amount, 1);
+  const pending = h.render();
+  assert.equal(h.byType(pending, 'button').props.disabled, true);
+  assert.equal(h.byType(pending, 'fieldset').props.disabled, true);
+  assert.equal(h.byType(pending, 'form').props['aria-busy'], true);
+  assert.ok(h.find(pending, node => node.props?.children === 'Sparar...'));
+  await h.byType(pending, 'form').props.action(form);
+  assert.equal(h.calls.length, 1);
+  h.calls[0].resolve();
+  await first;
+  assert.equal(h.byType(h.render(), 'form'), undefined);
+  const opener = h.byType(h.render(), 'button');
+  assert.equal(opener.props.disabled, false);
+  opener.props.onClick({ preventDefault() {} });
+  const next = h.byType(h.render(), 'form').props.action(form);
+  assert.equal(h.calls.length, 2);
+  h.calls[1].resolve();
+  await next;
+});
+
+test('failed saves show an error, preserve the amount, and release the lock', async () => {
+  const h = setup();
+  h.byType(h.render(), 'input').props.onChange({ target: { value: '3' } });
+  const first = h.byType(h.render(), 'form').props.action({ get: () => '3' });
+  h.calls[0].reject(new Error('Save failed'));
+  await first;
+  const failed = h.render();
+  assert.ok(h.find(failed, node => node.props?.role === 'alert'));
+  assert.equal(h.byType(failed, 'input').props.value, 3);
+  assert.equal(h.byType(failed, 'fieldset').props.disabled, false);
+  const retry = h.byType(failed, 'form').props.action({ get: () => '3' });
+  assert.equal(h.calls.length, 2);
+  h.calls[1].resolve();
+  await retry;
+});
