@@ -1,10 +1,7 @@
 'use client';
 
-import { UserField, UserForm } from '@/app/lib/definitions';
+import { UserForm } from '@/app/lib/definitions';
 import {
-  CheckIcon,
-  ClockIcon,
-  CurrencyDollarIcon,
   UserCircleIcon,
   EnvelopeIcon,
   LockClosedIcon,
@@ -12,31 +9,15 @@ import {
   HandThumbDownIcon,
   LifebuoyIcon,
 } from '@heroicons/react/24/outline';
-import Link from 'next/link';
 import { Button } from '@/app/ui/button';
 import { updateProfile } from '@/app/lib/actions';
 import { useFormState } from 'react-dom';
-import Image from 'next/image';
-import { useState } from 'react';
+import ProfileImagePicker from './image-picker';
 
 export default function EditProfileForm({ user }: { user: UserForm }) {
   const initialState = { message: '', errors: {} };
   const updateUserWithId = updateProfile.bind(null, user.id);
   const [state, dispatch] = useFormState(updateUserWithId, initialState);
-
-  const [nicePreview, setNicePreview] = useState(user.image_nice_url || '/users/evil-rabbit.png');
-  const [chaoticPreview, setChaoticPreview] = useState(
-    user.image_chaotic_url || '/users/evil-rabbit.png',
-  );
-
-  const handlePreview = (e: React.ChangeEvent<HTMLInputElement>, setPreview: Function) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onload = () => setPreview(reader.result as string);
-      reader.readAsDataURL(file);
-    }
-  };
 
   return (
     <>
@@ -189,85 +170,29 @@ export default function EditProfileForm({ user }: { user: UserForm }) {
             </div>
           </div>
 
-          {/* Profile Images */}
-          <div className="mb-4">
-            <h2 className="mb-2 block text-sm font-medium text-text-light dark:text-text-dark">
-              Dina Profilbilder
-            </h2>
-            <div className="flex gap-4">
-              <div className="flex flex-col items-center">
-                <p className="mb-1 text-xs text-text-light dark:text-text-dark">Fin</p>
-                <Image
-                  src={user.image_nice_url || '/users/evil-rabbit.png'}
-                  alt="Fin version"
-                  width={160}
-                  height={160}
-                  className="rounded-md border border-gray-300 dark:border-gray-600"
-                />
-              </div>
-              <div className="flex flex-col items-center">
-                <p className="mb-1 text-xs text-text-light dark:text-text-dark">Kaotisk</p>
-                <Image
-                  src={user.image_chaotic_url || '/users/evil-rabbit.png'}
-                  alt="Kaotisk version"
-                  width={160}
-                  height={160}
-                  className="rounded-md border border-gray-300 dark:border-gray-600"
-                />
-              </div>
+          <fieldset className="mt-6 min-w-0">
+            <legend className="mb-3 text-sm font-medium">Dina profilbilder</legend>
+            <div className="grid max-w-lg grid-cols-2 gap-3 sm:gap-4">
+              <ProfileImagePicker
+                name="image_nice"
+                label="Fin"
+                currentImage={user.image_nice_url}
+              />
+              <ProfileImagePicker
+                name="image_chaotic"
+                label="Kaotisk"
+                currentImage={user.image_chaotic_url}
+              />
             </div>
-          </div>
-
-          {/* Upload New Images */}
-          <div className="mb-4">
-            <h2 className="mb-2 block text-sm font-medium text-text-light dark:text-text-dark">
-              Ladda upp nya profilbilder
-            </h2>
-            <div className="flex gap-4">
-              {/* Nice image upload */}
-              <div className="flex flex-col items-center">
-                <label className="mb-1 text-xs text-text-light dark:text-text-dark">Fin</label>
-                <Image
-                  src={nicePreview}
-                  alt="Nice preview"
-                  width={80}
-                  height={80}
-                  className="rounded-md border border-gray-300 dark:border-gray-600"
-                />
-                <input
-                  id="image_nice"
-                  type="file"
-                  name="image_nice"
-                  accept="image/*"
-                  onChange={(e) => handlePreview(e, setNicePreview)}
-                  className="mt-2 text-xs"
-                />
-              </div>
-
-              {/* Chaotic image upload */}
-              <div className="flex flex-col items-center">
-                <label className="mb-1 text-xs text-text-light dark:text-text-dark">Kaotisk</label>
-                <Image
-                  src={chaoticPreview}
-                  alt="Chaotic preview"
-                  width={80}
-                  height={80}
-                  className="rounded-md border border-gray-300 dark:border-gray-600"
-                />
-                <input
-                  id="image_chaotic"
-                  type="file"
-                  name="image_chaotic"
-                  accept="image/*"
-                  onChange={(e) => handlePreview(e, setChaoticPreview)}
-                  className="mt-2 text-xs"
-                />
-              </div>
-            </div>
-          </div>
+            <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
+              Nya bilder sparas när du trycker på Spara ändringar.
+            </p>
+          </fieldset>
         </div>
         <div className="mt-6 flex justify-end gap-4">
-          <Button type="submit">Spara ändringar</Button>
+          <Button type="submit" className="min-h-[44px] justify-center max-sm:w-full">
+            Spara ändringar
+          </Button>
         </div>
       </form>
     </>
