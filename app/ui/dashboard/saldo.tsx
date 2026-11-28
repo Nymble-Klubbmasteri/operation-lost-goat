@@ -38,7 +38,7 @@ export default async function SaldoBox({ id, role }: { id: string, role: string 
     : '#';
 
   return (
-    <div className="p-4 border rounded-lg shadow-md bg-surface-light dark:bg-surface-dark text-text-light dark:text-text-dark w-64 text-center">
+    <div className="p-4 border rounded-lg shadow-md bg-surface-light dark:bg-surface-dark text-text-light dark:text-text-dark w-full min-w-0 break-words text-center">
       <p className="text-lg font-semibold">Strecka av dig till: </p>
       {swishNumber ? (
         <a

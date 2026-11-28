@@ -15,7 +15,7 @@ export default async function Skold_Kod({id, role}: { id: string, role: string})
     let sk = await getSkoldCode();
 
     return (
-        <div className="p-4 border rounded-lg shadow-md bg-surface-light dark:bg-surface-dark text-text-light dark:text-text-dark w-64 text-center">
+        <div className="p-4 border rounded-lg shadow-md bg-surface-light dark:bg-surface-dark text-text-light dark:text-text-dark w-full min-w-0 break-words text-center">
         <p className="text-lg font-semibold">Kod till Skölden: </p>
         <p className="text-lg font-semibold">{sk?.value ? sk.value : "Laddar..."}</p>
         </div>

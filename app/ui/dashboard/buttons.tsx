@@ -70,29 +70,29 @@ export function Strecka({ id, role }: { id: string, role: string }) {
       <button
         onClick={handleButtonClick}
         disabled={isSubmitting}
-        className='flex h-16 items-center rounded-lg bg-blue-600 px-4 text-sm font-medium text-white transition-colors hover:bg-blue-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 w-64 disabled:opacity-50 disabled:cursor-not-allowed'
+        className='flex h-16 items-center rounded-lg bg-blue-600 px-4 text-sm font-medium text-white transition-colors hover:bg-blue-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 w-full justify-center disabled:opacity-50 disabled:cursor-not-allowed'
       >
         <Image
           src={can}
-          className="mr-2 flex"
+          className="mr-2 h-10 w-10 sm:h-[60px] sm:w-[60px]"
           width={60}
           height={60}
-          alt='.'
+          alt=''
         />
-        <span className="hidden md:block mr-4 text-lg text-center">Strecka</span>
+        <span className="mr-4 text-lg text-center">Strecka</span>
         <Image
           src={can}
-          className="mr-2 flex"
+          className="mr-2 h-10 w-10 sm:h-[60px] sm:w-[60px]"
           width={60}
           height={60}
-          alt='.'
+          alt=''
         />
       </button>
 
       {/* Confirmation Modal with Form */}
       {showConfirmation && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <fieldset disabled={isSubmitting} className="bg-surface-light dark:bg-surface-dark p-6 rounded-lg shadow-lg max-w-sm w-full">
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
+          <fieldset disabled={isSubmitting} className="bg-surface-light dark:bg-surface-dark p-6 rounded-lg shadow-lg max-h-[calc(100dvh-2rem)] w-full min-w-0 max-w-sm overflow-y-auto">
             <h3 className="text-lg font-bold mb-4">Bekräfta streckning</h3>
 
             {error && <p role="alert" className="mb-4 text-red-600 dark:text-red-400">{error}</p>}

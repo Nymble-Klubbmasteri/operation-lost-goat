@@ -27,14 +27,14 @@ export default async function Page() {
   }
 
   return (
-    <main className="container mx-auto p-4">
+    <main className="mx-auto w-full min-w-0">
       <h1 className={`${lusitana.className} mb-6 text-xl md:text-2xl`}>
         Nymble Klubbmästeri
       </h1>
 
-      <div className="flex flex-col md:flex-row gap-6">
+      <div className="grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
         {/* Left column with Strecka and SaldoBox */}
-        <div className="w-full md:w-1/3 space-y-6">
+        <div className="min-w-0 space-y-6">
           <Suspense fallback={<div>Laddar Strecka...</div>}>
             <SessionProvider>
               <Strecka id={session.user.id} role={session.user.role} />
@@ -55,7 +55,7 @@ export default async function Page() {
         </div>
 
         {/* Right column with TopList (table) */}
-        <div className="w-full md:w-2/3">
+        <div className="min-w-0 space-y-6">
           <Suspense fallback={<div>Laddar Top List...</div>}>
             <TopList />
           </Suspense>
