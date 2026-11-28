@@ -100,6 +100,7 @@ export function Strecka({ id, role }: { id: string, role: string }) {
                   <input
                     id="amount"
                     name="amount"
+                    aria-describedby="seven-pack-hint"
                     type="number"
                     max="1000"
                     placeholder='0'
@@ -115,9 +116,14 @@ export function Strecka({ id, role }: { id: string, role: string }) {
                     +
                   </button>
                 </div>
+                <p id="seven-pack-hint" className="mt-2 text-sm">Ange 777 för ett 7-pack: 7 streck för 100 kr.</p>
               </div>
 
-              <p className="mb-6">Är du säker på att du vill strecka {amount} gång(er)?</p>
+              <p className="mb-6">
+                {amount === 777
+                  ? 'Är du säker på att du vill köpa ett 7-pack: 7 streck för 100 kr?'
+                  : `Är du säker på att du vill strecka ${amount} gång(er)?`}
+              </p>
 
               <div className="flex justify-end space-x-3">
                 <button
