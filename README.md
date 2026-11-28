@@ -40,7 +40,11 @@ The same checked-in configuration is used by the editor, command line and CI.
 
 The lint configuration preserves the supported rules from the previous
 `next/core-web-vitals` setup and adds native JavaScript/TypeScript correctness
-checks that do not require type information. Unused variables remain allowed,
+checks that do not require type information. The correctness category supplies
+the defaults; only framework compatibility and policy differences are listed
+explicitly. Custom component role props are not treated as DOM ARIA roles.
+Two optional label-association checks and the React purity/set-state-in-effect
+checks remain disabled to retain the existing React 18 policy. Unused variables remain allowed,
 as they were previously. React's old `no-deprecated` rule has no native Oxlint
 equivalent and is omitted; `jsx-uses-react` and `jsx-uses-vars` are unnecessary
 with Oxlint's JSX handling. Type checking is provided separately by TypeScript.
