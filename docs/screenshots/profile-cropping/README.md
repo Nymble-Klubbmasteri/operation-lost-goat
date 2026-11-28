@@ -5,4 +5,4 @@ The actual profile components and react-easy-crop run in an interactive local fi
 - [Crop at 768 px](crop-768.jpg)
 - [Confirmed crops in both fields at 390 px](crop-confirmed-390.jpg)
 
-Verified mouse drag, zoom, arrow-key positioning, confirmation, cancellation by button and Escape, focus restoration, undo, corrupt-image rejection, and independent landscape/portrait uploads. A zoomed landscape crop submitted a 181×181 JPEG containing only the selected green region; a portrait crop submitted a 512×512 JPEG. Cancellation and undo produced no image files in FormData. Confirmation of a corrupt image remained disabled.
+Verified mouse drag, zoom, arrow-key positioning, keyboard plus/minus zoom without a visible slider, confirmation, cancellation by button and Escape, focus restoration, undo, corrupt-image rejection, and independent landscape/portrait uploads. A zoomed landscape crop submitted a 181×181 JPEG containing only the selected green region; a portrait crop submitted a 512×512 JPEG. Cancellation and undo produced no image files in FormData. Confirmation of a corrupt image remained disabled.

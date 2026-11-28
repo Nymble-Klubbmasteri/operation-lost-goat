@@ -70,7 +70,7 @@ export default function CropDialog({
         Beskär {label.toLowerCase()} profilbild
       </h2>
       <p id={`${id}-help`} className="mb-4 mt-1 text-sm text-gray-500 dark:text-gray-400">
-        Dra bilden för att flytta den. Nyp eller använd reglaget för att zooma.
+        Dra för att flytta bilden. Nyp eller skrolla för att zooma.
       </p>
       <div className="relative h-[min(45dvh,360px)] overflow-hidden rounded-lg bg-gray-950">
         {ready && (
@@ -85,7 +85,17 @@ export default function CropDialog({
             onCropChange={setCrop}
             onZoomChange={setZoom}
             onCropComplete={(_, pixels) => setArea(pixels)}
-            cropperProps={{ 'aria-label': 'Flytta bildutsnitt med piltangenterna' }}
+            cropperProps={{
+              'aria-label': 'Flytta bildutsnitt med piltangenterna. Zooma med plus och minus.',
+              onKeyDownCapture: (event) => {
+                if (['+', '=', '-'].includes(event.key)) {
+                  event.preventDefault();
+                  setZoom((value) =>
+                    Math.min(3, Math.max(1, value + (event.key === '-' ? -0.1 : 0.1))),
+                  );
+                }
+              },
+            }}
             mediaProps={{
               alt: 'Bild som beskärs',
               onError: () => {
@@ -99,26 +109,12 @@ export default function CropDialog({
           />
         )}
       </div>
-      <label htmlFor={`${id}-zoom`} className="mt-4 block text-sm font-medium">
-        Zoom
-      </label>
-      <input
-        id={`${id}-zoom`}
-        type="range"
-        min="1"
-        max="3"
-        step="0.01"
-        value={zoom}
-        disabled={saving}
-        onChange={(event) => setZoom(Number(event.target.value))}
-        className="h-11 w-full accent-blue-500"
-      />
       {error && (
-        <p role="alert" className="mb-3 text-sm text-red-600 dark:text-red-400">
+        <p role="alert" className="mt-3 text-sm text-red-600 dark:text-red-400">
           {error}
         </p>
       )}
-      <div className="mt-2 grid grid-cols-2 gap-3">
+      <div className="mt-4 grid grid-cols-2 gap-3">
         <button
           type="button"
           disabled={saving}
