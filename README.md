@@ -42,7 +42,10 @@ The lint configuration preserves the supported rules from the previous
 `next/core-web-vitals` setup and adds native JavaScript/TypeScript correctness
 checks that do not require type information. The correctness category supplies
 the defaults; only framework compatibility and policy differences are listed
-explicitly. Custom component role props are not treated as DOM ARIA roles.
+explicitly. Correctness rules use the category error severity, rather than
+repeating warning/error overrides; warnings also fail CI. Rules of Hooks stays
+explicit because it is outside that category. Custom component role props are
+not treated as DOM ARIA roles.
 Two optional label-association checks and the React purity/set-state-in-effect
 checks remain disabled to retain the existing React 18 policy. Unused variables remain allowed,
 as they were previously. React's old `no-deprecated` rule has no native Oxlint
