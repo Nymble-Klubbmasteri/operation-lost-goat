@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { Metadata } from 'next';
 import { auth } from '@/auth';
 import SeeEvent from '@/app/ui/events/see-event';
+import { canViewEvent } from '@/app/lib/event-visibility';
 
 export const metadata: Metadata = {
   title: 'Event',
@@ -11,21 +12,19 @@ export const metadata: Metadata = {
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const session = await auth();
-  if (!session?.user.id) {
+  if (!session?.user?.id || !session.user.role) {
     notFound();
   }
 
-  const [event, user_id] = await Promise.all([
-    fetchEventById(id),
-    (await fetchUserById(session.user.id)).id,
-  ]);
+  const event = await fetchEventById(id);
+  if (!event || !canViewEvent(session.user.role, event.type)) notFound();
 
-  if (!event) {
-    notFound();
-  }
+  const user = await fetchUserById(session.user.id);
+  if (!user) notFound();
+
   return (
     <main>
-      <SeeEvent event_id={id} user_id={user_id} />
+      <SeeEvent event={event} user_id={user.id} />
     </main>
   );
 }

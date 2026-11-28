@@ -1,5 +1,5 @@
 import Image from 'next/image';
-import { fetchFilteredEvents, fetchFilteredEventsAdmin } from '@/app/lib/data';
+import { fetchFilteredEventsAdmin } from '@/app/lib/data';
 import { UpdateEvent, DeleteEvent, ChangePicklist } from '@/app/ui/admin/events/buttons';
 import { formatDateToLocal } from '@/app/lib/utils';
 

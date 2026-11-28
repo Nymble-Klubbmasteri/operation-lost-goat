@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { EventForm } from '@/app/lib/definitions';
 import {
   UsersIcon,
   CalendarIcon,
@@ -6,7 +7,7 @@ import {
   HomeIcon,
   CurrencyDollarIcon,
 } from '@heroicons/react/24/outline';
-import { fetchEventById, fetchPicklist, fetchUserNamesByIDs } from '@/app/lib/data';
+import { fetchPicklist, fetchUserNamesByIDs } from '@/app/lib/data';
 import { Remove, ReportOnEventText, SignUp } from './buttons';
 import {
   formatDateToLocal,
@@ -17,14 +18,8 @@ import {
 import Breadcrumbs from '@/app/ui/breadcrumbs';
 import Table from '../picklist/table';
 
-export default async function SeeEvent({
-  event_id,
-  user_id,
-}: {
-  event_id: string;
-  user_id: string;
-}) {
-  const event = await fetchEventById(event_id);
+export default async function SeeEvent({ event, user_id }: { event: EventForm; user_id: string }) {
+  const event_id = event.id;
   const workers = await fetchUserNamesByIDs(event.workers);
   const reserves = await fetchUserNamesByIDs(event.reserves);
   const picklist = await fetchPicklist(event_id);
