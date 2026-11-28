@@ -92,64 +92,63 @@ export function Strecka({ id, role }: { id: string, role: string }) {
       {/* Confirmation Modal with Form */}
       {showConfirmation && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <div className="bg-surface-light dark:bg-surface-dark p-6 rounded-lg shadow-lg max-w-sm w-full">
+          <fieldset disabled={isSubmitting} className="bg-surface-light dark:bg-surface-dark p-6 rounded-lg shadow-lg max-w-sm w-full">
             <h3 className="text-lg font-bold mb-4">Bekräfta streckning</h3>
 
+            {error && <p role="alert" className="mb-4 text-red-600 dark:text-red-400">{error}</p>}
+
             <form action={handleStrecka} aria-busy={isSubmitting}>
-              <fieldset disabled={isSubmitting}>
-                <div className="mb-4">
-                  <label htmlFor="amount" className="block text-sm font-medium text-text-light dark:text-text-dark mb-1">
-                    Antal streck:
-                  </label>
-                  <div className="flex items-center">
-                    <button
-                      type="button"
-                      onClick={() => setAmount(prev => Math.max(0, prev - 1))}
-                      className="px-3 py-1 bg-gray-200 dark:bg-gray-700 rounded-l-md"
-                    >
-                      -
-                    </button>
-                    <input
-                      id="amount"
-                      name="amount"
-                      type="number"
-                      max="1000"
-                      placeholder='0'
-                      value={amount}
-                      onChange={handleAmountChange}
-                      className="w-16 text-black text-center border-t border-b border-gray-300 dark:border-gray-600 py-1"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setAmount(prev => Math.min(1000, prev + 1))}
-                      className="px-3 py-1 bg-gray-200 dark:bg-gray-700 rounded-r-md"
-                    >
-                      +
-                    </button>
-                  </div>
-                </div>
-
-                <p className="mb-6">Är du säker på att du vill strecka {amount} gång(er)?</p>
-                {error && <p role="alert" className="mb-4 text-red-600 dark:text-red-400">{error}</p>}
-
-                <div className="flex justify-end space-x-3">
+              <div className="mb-4">
+                <label htmlFor="amount" className="block text-sm font-medium text-text-light dark:text-text-dark mb-1">
+                  Antal streck:
+                </label>
+                <div className="flex items-center">
                   <button
                     type="button"
-                    onClick={handleCancel}
-                    className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-text-light dark:text-text-dark hover:bg-gray-100 dark:hover:bg-gray-600"
+                    onClick={() => setAmount(prev => Math.max(0, prev - 1))}
+                    className="px-3 py-1 bg-gray-200 dark:bg-gray-700 rounded-l-md"
                   >
-                    Avbryt
+                    -
                   </button>
+                  <input
+                    id="amount"
+                    name="amount"
+                    type="number"
+                    max="1000"
+                    placeholder='0'
+                    value={amount}
+                    onChange={handleAmountChange}
+                    className="w-16 text-black text-center border-t border-b border-gray-300 dark:border-gray-600 py-1"
+                  />
                   <button
-                    type="submit"
-                    className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                    type="button"
+                    onClick={() => setAmount(prev => Math.min(1000, prev + 1))}
+                    className="px-3 py-1 bg-gray-200 dark:bg-gray-700 rounded-r-md"
                   >
-                    {isSubmitting ? 'Sparar...' : 'Bekräfta'}
+                    +
                   </button>
                 </div>
-              </fieldset>
+              </div>
+
+              <p className="mb-6">Är du säker på att du vill strecka {amount} gång(er)?</p>
+
+              <div className="flex justify-end space-x-3">
+                <button
+                  type="button"
+                  onClick={handleCancel}
+                  className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-text-light dark:text-text-dark hover:bg-gray-100 dark:hover:bg-gray-600"
+                >
+                  Avbryt
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {isSubmitting ? 'Sparar...' : 'Bekräfta'}
+                </button>
+              </div>
             </form>
-          </div>
+          </fieldset>
         </div>
       )}
     </>
