@@ -7,11 +7,13 @@ import { ChevronUpIcon, ChevronDownIcon } from '@heroicons/react/24/solid';
 export default function EventsTablePage({
   events,
   session,
+  query,
   sort,
   order,
 }: {
   events: EventsTable[];
   session: any;
+  query: string;
   sort: 'name' | 'date';
   order: 'DESC' | 'ASC';
 }) {
@@ -24,10 +26,21 @@ export default function EventsTablePage({
     return null;
   }
 
-  // Filter events of type 3 unless the user is Marskalk or WraQ
-  if (session.user.role !== 'Marskalk' && session.user.role !== 'WraQ') {
-    events = events.filter((event) => event.type != 3);
+  if (events.length === 0) {
+    return (
+      <output className="mt-6 block rounded-lg bg-surface-light p-6 text-center text-gray-600 dark:bg-surface-dark dark:text-gray-300">
+        Inga event hittades.
+      </output>
+    );
   }
+
+  const createSortURL = (column: 'name' | 'date') => {
+    const params = new URLSearchParams();
+    if (query) params.set('query', query);
+    params.set('sort', column);
+    params.set('order', sort === column && order === 'ASC' ? 'DESC' : 'ASC');
+    return `?${params.toString()}`;
+  };
 
   return (
     <div className="mt-6 flow-root">
@@ -56,9 +69,7 @@ export default function EventsTablePage({
             <thead className="rounded-lg text-left text-sm font-normal">
               <tr>
                 <th scope="col" className="px-4 py-5 font-medium sm:pl-6">
-                  <Link
-                    href={`?sort=name&order=${sort === 'name' && order === 'ASC' ? 'DESC' : 'ASC'}`}
-                  >
+                  <Link href={createSortURL('name')}>
                     <span className="inline-flex items-center gap-1">
                       Event
                       {sort === 'name' &&
@@ -71,9 +82,7 @@ export default function EventsTablePage({
                   </Link>
                 </th>
                 <th scope="col" className="px-3 py-5 font-medium">
-                  <Link
-                    href={`?sort=date&order=${sort === 'date' && order === 'ASC' ? 'DESC' : 'ASC'}`}
-                  >
+                  <Link href={createSortURL('date')}>
                     <span className="inline-flex items-center gap-1">
                       Datum
                       {sort === 'date' &&

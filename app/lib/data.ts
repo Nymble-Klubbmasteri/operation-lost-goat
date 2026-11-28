@@ -14,6 +14,7 @@ import {
   PicklistItem,
 } from '@/app/lib/definitions';
 import { unstable_noStore as noStore } from 'next/cache';
+import { canViewRestrictedEvents } from './event-visibility';
 
 const ITEMS_PER_PAGE = 7;
 
@@ -137,7 +138,7 @@ export async function getUser(email: string) {
   }
 }
 
-export async function fetchEventsPages(query: string) {
+export async function fetchEventsPagesAdmin(query: string) {
   noStore();
   try {
     const count = await sql`
@@ -440,78 +441,51 @@ export async function fetchStreckFilteredUsers(query: string, currentPage: numbe
   }
 }
 
-export async function fetchFilteredEvents(
+// Count and rows must use the same search, date cutoff and role visibility.
+const visibleEventsWhere = `
+  events.name ILIKE $1
+  AND events.date > $2
+  AND ($3::boolean OR events.type IS DISTINCT FROM 3)
+`;
+
+export async function fetchVisibleEventsPage(
   query: string,
-  currentPage: number,
+  requestedPage: number,
+  role: string,
   sort: 'name' | 'date' = 'date',
   order: 'DESC' | 'ASC' = 'ASC',
 ) {
   noStore();
-  const offset = (currentPage - 1) * ITEMS_PER_PAGE;
-  const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  if (!role) return { events: [] as EventsTable[], currentPage: 1, totalPages: 0 };
+
+  const filters = [
+    `%${query}%`,
+    new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
+    canViewRestrictedEvents(role),
+  ];
+  // Only these literal identifiers/directions can enter the SQL string.
+  const column = sort === 'name' ? 'events.name' : 'events.date';
+  const direction = order === 'DESC' ? 'DESC' : 'ASC';
 
   try {
-    let queryResult;
-    if (sort === 'name' && order === 'ASC') {
-      queryResult = await sql<EventsTable>`
-        SELECT
-          events.id,
-          events.name,
-          events.date,
-          events.type
-        FROM events
-        WHERE
-          events.name ILIKE ${`%${query}%`}
-          AND date > ${twentyFourHoursAgo}
-        ORDER BY events.name ASC
-        LIMIT ${ITEMS_PER_PAGE} OFFSET ${offset}
-      `;
-    } else if (sort === 'name' && order === 'DESC') {
-      queryResult = await sql<EventsTable>`
-        SELECT
-          events.id,
-          events.name,
-          events.date,
-          events.type
-        FROM events
-        WHERE
-          events.name ILIKE ${`%${query}%`}
-          AND date > ${twentyFourHoursAgo}
-        ORDER BY events.name DESC
-        LIMIT ${ITEMS_PER_PAGE} OFFSET ${offset}
-      `;
-    } else if (sort === 'date' && order === 'DESC') {
-      queryResult = await sql<EventsTable>`
-        SELECT
-          events.id,
-          events.name,
-          events.date,
-          events.type
-        FROM events
-        WHERE
-          events.name ILIKE ${`%${query}%`}
-          AND date > ${twentyFourHoursAgo}
-        ORDER BY events.date DESC
-        LIMIT ${ITEMS_PER_PAGE} OFFSET ${offset}
-      `;
-    } else {
-      // default or sort === 'date' && order === 'ASC'
-      queryResult = await sql<EventsTable>`
-        SELECT
-          events.id,
-          events.name,
-          events.date,
-          events.type
-        FROM events
-        WHERE
-          events.name ILIKE ${`%${query}%`}
-          AND date > ${twentyFourHoursAgo}
-        ORDER BY events.date ASC
-        LIMIT ${ITEMS_PER_PAGE} OFFSET ${offset}
-      `;
-    }
+    const count = await sql.query<{ count: string }>(
+      `SELECT COUNT(*) AS count FROM events WHERE ${visibleEventsWhere}`,
+      filters,
+    );
+    const totalPages = Math.ceil(Number(count.rows[0].count) / ITEMS_PER_PAGE);
+    const validPage = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
+    const currentPage = Math.min(validPage, Math.max(1, totalPages));
+    if (totalPages === 0) return { events: [] as EventsTable[], currentPage, totalPages };
 
-    return queryResult.rows;
+    const result = await sql.query<EventsTable>(
+      `SELECT events.id, events.name, events.date, events.type
+       FROM events
+       WHERE ${visibleEventsWhere}
+       ORDER BY ${column} ${direction}, events.id ASC
+       LIMIT $4 OFFSET $5`,
+      [...filters, ITEMS_PER_PAGE, (currentPage - 1) * ITEMS_PER_PAGE],
+    );
+    return { events: result.rows, currentPage, totalPages };
   } catch (error) {
     console.error('Database Error:', error);
     throw new Error('Failed to fetch events.');

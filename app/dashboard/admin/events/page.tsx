@@ -5,7 +5,7 @@ import { CreateEvent } from '@/app/ui/admin/events/buttons';
 import { lusitana } from '@/app/ui/fonts';
 import { EventsTableSkeleton } from '@/app/ui/skeletons';
 import { Suspense } from 'react';
-import { fetchEventsPages } from '@/app/lib/data';
+import { fetchEventsPagesAdmin } from '@/app/lib/data';
 import { Metadata } from 'next';
 import { auth } from '@/auth';
 import Breadcrumbs from '@/app/ui/breadcrumbs';
@@ -36,7 +36,7 @@ export default async function Page({
     return <h1 className={`${lusitana.className} mb-4 text-xl md:text-2xl`}>Du är inte admin!</h1>;
   }
 
-  const totalPages = await fetchEventsPages(query);
+  const totalPages = await fetchEventsPagesAdmin(query);
 
   return (
     <main>
