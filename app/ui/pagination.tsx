@@ -73,11 +73,11 @@ function PaginationNumber({
   isActive: boolean;
 }) {
   const className = clsx(
-    'flex h-10 w-10 items-center justify-center text-sm border bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 border-gray-300 dark:border-gray-600',
+    'flex h-10 w-10 items-center justify-center border border-gray-300 bg-white text-sm text-gray-900 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100',
     {
       'rounded-l-md': position === 'first' || position === 'single',
       'rounded-r-md': position === 'last' || position === 'single',
-      'z-10 bg-blue-600 border-blue-600 text-white': isActive,
+      'z-10 border-blue-600 bg-blue-600 text-white': isActive,
       'hover:bg-gray-100 dark:hover:bg-gray-700': !isActive && position !== 'middle',
       'text-gray-300 dark:text-gray-500': position === 'middle',
     },
@@ -102,7 +102,7 @@ function PaginationArrow({
   isDisabled?: boolean;
 }) {
   const className = clsx(
-    'flex h-10 w-10 items-center justify-center rounded-md border bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 border-gray-300 dark:border-gray-600',
+    'flex h-10 w-10 items-center justify-center rounded-md border border-gray-300 bg-white text-gray-900 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100',
     {
       'pointer-events-none text-gray-300 dark:text-gray-500': isDisabled,
       'hover:bg-gray-100 dark:hover:bg-gray-700': !isDisabled,
@@ -112,11 +112,7 @@ function PaginationArrow({
   );
 
   const icon =
-    direction === 'left' ? (
-      <ArrowLeftIcon className="w-4" />
-    ) : (
-      <ArrowRightIcon className="w-4" />
-    );
+    direction === 'left' ? <ArrowLeftIcon className="w-4" /> : <ArrowRightIcon className="w-4" />;
 
   return isDisabled ? (
     <div className={className}>{icon}</div>

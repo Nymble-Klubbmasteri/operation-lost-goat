@@ -13,7 +13,7 @@ export default async function Table({
   return (
     <div className="mt-6 flow-root">
       <div className="inline-block min-w-full align-middle">
-        <div className="rounded-lg bg-surface-light dark:bg-surface-dark p-2">
+        <div className="rounded-lg bg-surface-light p-2 dark:bg-surface-dark">
           <table className="min-w-full text-gray-900 dark:text-gray-100">
             <thead className="rounded-lg text-left text-sm font-normal">
               <tr>
@@ -38,17 +38,11 @@ export default async function Table({
               {items?.map((item) => (
                 <tr
                   key={item.id}
-                  className="w-full border-b py-3 text-sm last-of-type:border-none [&>td]:bg-white [&>td]:dark:bg-gray-800 [&:first-child>td:first-child]:rounded-tl-lg [&:first-child>td:last-child]:rounded-tr-lg [&:last-child>td:first-child]:rounded-bl-lg [&:last-child>td:last-child]:rounded-br-lg"
+                  className="w-full border-b py-3 text-sm last-of-type:border-none [&:first-child>td:first-child]:rounded-tl-lg [&:first-child>td:last-child]:rounded-tr-lg [&:last-child>td:first-child]:rounded-bl-lg [&:last-child>td:last-child]:rounded-br-lg [&>td]:bg-white [&>td]:dark:bg-gray-800"
                 >
-                  <td className="whitespace-nowrap py-5 px-3 pl-4">
-                    {item.name}
-                  </td>
-                  <td className="whitespace-nowrap py-5 px-3 pl-4">
-                    {item.price}
-                  </td>
-                  <td className="whitespace-nowrap py-5 px-3 pl-4">
-                    {item.price_l2}
-                  </td>
+                  <td className="whitespace-nowrap px-3 py-5 pl-4">{item.name}</td>
+                  <td className="whitespace-nowrap px-3 py-5 pl-4">{item.price}</td>
+                  <td className="whitespace-nowrap px-3 py-5 pl-4">{item.price_l2}</td>
                   <td className="whitespace-nowrap px-3 py-3 pl-4">
                     {itemTypeToString(item.type)}
                   </td>

@@ -13,9 +13,12 @@ function setup() {
     useState(initial) {
       const index = cursor++;
       if (!(index in slots)) slots[index] = initial;
-      return [slots[index], value => {
-        slots[index] = typeof value === 'function' ? value(slots[index]) : value;
-      }];
+      return [
+        slots[index],
+        (value) => {
+          slots[index] = typeof value === 'function' ? value(slots[index]) : value;
+        },
+      ];
     },
     useRef(initial) {
       const index = cursor++;
@@ -35,9 +38,11 @@ function setup() {
       if (name === 'next-auth/react') return { useSession: () => ({ data: null }) };
       if (name === 'next/image') return { default: 'img' };
       if (name.endsWith('.png')) return { default: '' };
-      if (name === '@/app/lib/actions') return {
-        strecka: (id, amount) => new Promise((resolve, reject) => calls.push({ id, amount, resolve, reject })),
-      };
+      if (name === '@/app/lib/actions')
+        return {
+          strecka: (id, amount) =>
+            new Promise((resolve, reject) => calls.push({ id, amount, resolve, reject })),
+        };
       throw new Error(`Unexpected import: ${name}`);
     },
   });
@@ -53,7 +58,7 @@ function setup() {
       if (found) return found;
     }
   }
-  const byType = (tree, type) => find(tree, node => node.type === type);
+  const byType = (tree, type) => find(tree, (node) => node.type === type);
   byType(render(), 'button').props.onClick({ preventDefault() {} });
   return { render, find, byType, calls };
 }
@@ -70,7 +75,7 @@ test('rapid submissions save once, lock controls, and allow a later intentional 
   assert.equal(h.byType(pending, 'button').props.disabled, true);
   assert.equal(h.byType(pending, 'fieldset').props.disabled, true);
   assert.equal(h.byType(pending, 'form').props['aria-busy'], true);
-  assert.ok(h.find(pending, node => node.props?.children === 'Sparar...'));
+  assert.ok(h.find(pending, (node) => node.props?.children === 'Sparar...'));
   await h.byType(pending, 'form').props.action(form);
   assert.equal(h.calls.length, 1);
   h.calls[0].resolve();
@@ -92,7 +97,7 @@ test('failed saves show an error, preserve the amount, and release the lock', as
   h.calls[0].reject(new Error('Save failed'));
   await first;
   const failed = h.render();
-  assert.ok(h.find(failed, node => node.props?.role === 'alert'));
+  assert.ok(h.find(failed, (node) => node.props?.role === 'alert'));
   assert.equal(h.byType(failed, 'input').props.value, 3);
   assert.equal(h.byType(failed, 'fieldset').props.disabled, false);
   const retry = h.byType(failed, 'form').props.action({ get: () => '3' });
@@ -101,13 +106,12 @@ test('failed saves show an error, preserve the amount, and release the lock', as
   await retry;
 });
 
-
 test('invalid amounts do not save and leave the form available for correction', async () => {
   const h = setup();
   for (const value of ['', '0', '-1', '1.5', '1001', 'not-a-number']) {
     await h.byType(h.render(), 'form').props.action({ get: () => value });
     assert.equal(h.calls.length, 0);
-    assert.ok(h.find(h.render(), node => node.props?.role === 'alert'));
+    assert.ok(h.find(h.render(), (node) => node.props?.role === 'alert'));
     assert.equal(h.byType(h.render(), 'fieldset').props.disabled, false);
   }
 });
@@ -116,7 +120,7 @@ test('clearing the amount stays editable and the plus control restores one strec
   const h = setup();
   h.byType(h.render(), 'input').props.onChange({ target: { value: '' } });
   assert.equal(h.byType(h.render(), 'input').props.value, '');
-  h.find(h.render(), node => node.props?.['aria-label'] === 'Öka antal streck').props.onClick();
+  h.find(h.render(), (node) => node.props?.['aria-label'] === 'Öka antal streck').props.onClick();
   assert.equal(h.byType(h.render(), 'input').props.value, 1);
   const save = h.byType(h.render(), 'form').props.action({ get: () => '1' });
   assert.equal(h.calls[0].amount, 1);

@@ -6,15 +6,11 @@ export default async function Layout({ children }: { children: React.ReactNode }
   const session = await auth();
 
   if (!session?.user?.id) {
-    return (
-      <h1 className={`${lusitana.className} mb-4 text-xl md:text-2xl`}>
-        ERROR: SESSION
-      </h1>
-    );
+    return <h1 className={`${lusitana.className} mb-4 text-xl md:text-2xl`}>ERROR: SESSION</h1>;
   }
 
   return (
-    <div className="flex min-h-[100dvh] min-w-0 flex-col md:h-screen md:min-h-0 md:flex-row md:overflow-hidden bg-background-light text-text-light dark:bg-background-dark dark:text-text-dark">
+    <div className="flex min-h-[100dvh] min-w-0 flex-col bg-background-light text-text-light dark:bg-background-dark dark:text-text-dark md:h-screen md:min-h-0 md:flex-row md:overflow-hidden">
       <div className="w-full flex-none md:w-64">
         <SideNav role={session.user.role} admin={session.user.admin} />
       </div>

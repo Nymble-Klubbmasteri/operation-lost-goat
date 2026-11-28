@@ -20,9 +20,7 @@ export default async function Page() {
 
   if (!session?.user?.id) {
     return (
-      <h1 className={`${lusitana.className} mb-4 text-xl md:text-2xl`}>
-        Nymble Klubbmästeri
-      </h1>
+      <h1 className={`${lusitana.className} mb-4 text-xl md:text-2xl`}>Nymble Klubbmästeri</h1>
     );
   }
 

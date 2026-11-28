@@ -4,13 +4,12 @@ import Credentials from 'next-auth/providers/credentials';
 import { z } from 'zod';
 import { sql } from '@vercel/postgres';
 import { type User } from '@/app/lib/definitions';
-import bcrypt from 'bcrypt'; 
-import { DefaultSession } from "next-auth";
-import DefaultUser from "next-auth";
-import { JWT } from "next-auth/jwt";
+import bcrypt from 'bcrypt';
+import { DefaultSession } from 'next-auth';
+import DefaultUser from 'next-auth';
+import { JWT } from 'next-auth/jwt';
 
-declare module "next-auth" {
-
+declare module 'next-auth' {
   interface User {
     id?: string;
     role: string;
@@ -18,11 +17,11 @@ declare module "next-auth" {
   }
 
   interface Session {
-    user: User & DefaultSession["user"];
+    user: User & DefaultSession['user'];
   }
 }
 
-declare module "next-auth/jwt" {
+declare module 'next-auth/jwt' {
   interface JWT {
     id: string;
     role: string;
@@ -31,17 +30,17 @@ declare module "next-auth/jwt" {
 }
 
 async function getUser(email: string): Promise<User | undefined> {
-    try {
-      const user = await sql<User>`SELECT * FROM users WHERE email=${email}`;
-      // console.log("Fetched User from DB:", user.rows[0]); // Debugging
-      // test
+  try {
+    const user = await sql<User>`SELECT * FROM users WHERE email=${email}`;
+    // console.log("Fetched User from DB:", user.rows[0]); // Debugging
+    // test
 
-      return user.rows[0];
-    } catch (error) {
-      console.error('Failed to fetch user:', error);
-      throw new Error('Failed to fetch user.');
-    }
+    return user.rows[0];
+  } catch (error) {
+    console.error('Failed to fetch user:', error);
+    throw new Error('Failed to fetch user.');
   }
+}
 
 export const { auth, signIn, signOut } = NextAuth({
   ...authConfig,
@@ -53,23 +52,22 @@ export const { auth, signIn, signOut } = NextAuth({
           .safeParse(credentials);
 
         if (parsedCredentials.success) {
-            var { email, password } = parsedCredentials.data;
-            email = email.toLowerCase();
-            const user = await getUser(email);
-            if (!user) {
-              // console.log("no user");
-              return null;
-            }
-            const passwordsMatch = await bcrypt.compare(password, user.password);
-            if (passwordsMatch) {
-              // console.log("Auth User:", user);
-              return user;
-            } 
-            else{
-              console.log("Passwords do not match!");
-            }
+          var { email, password } = parsedCredentials.data;
+          email = email.toLowerCase();
+          const user = await getUser(email);
+          if (!user) {
+            // console.log("no user");
+            return null;
+          }
+          const passwordsMatch = await bcrypt.compare(password, user.password);
+          if (passwordsMatch) {
+            // console.log("Auth User:", user);
+            return user;
+          } else {
+            console.log('Passwords do not match!');
+          }
         } else {
-          console.log("Parsed:", parsedCredentials.error);
+          console.log('Parsed:', parsedCredentials.error);
         }
 
         console.log('Invalid credentials');
@@ -108,6 +106,6 @@ export const { auth, signIn, signOut } = NextAuth({
       // console.log("session user:", session.user);
       // console.log("JWT Session:", session);
       return session;
-    }
-  }
-}); 
+    },
+  },
+});

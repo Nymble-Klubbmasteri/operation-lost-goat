@@ -12,20 +12,29 @@ export default async function Page() {
 
   return (
     <main className="flex min-h-screen flex-col p-6">
-      <div className="flex h-20 shrink-0 items-end rounded-lg bg-blue-500 dark:bg-blue-900 p-4 md:h-52">
+      <div className="flex h-20 shrink-0 items-end rounded-lg bg-blue-500 p-4 dark:bg-blue-900 md:h-52">
         <NKMLogo />
       </div>
       <div className="mt-4 flex grow flex-col gap-4 md:flex-row">
-        <div className="flex flex-col justify-center gap-6 rounded-lg bg-surface-light dark:bg-surface-dark px-6 py-10 md:w-2/5 md:px-20">
-          <p className={`${lusitana.className} text-xl text-text-light dark:text-text-dark md:text-3xl md:leading-normal`}>
+        <div className="flex flex-col justify-center gap-6 rounded-lg bg-surface-light px-6 py-10 dark:bg-surface-dark md:w-2/5 md:px-20">
+          <p
+            className={`${lusitana.className} text-xl text-text-light dark:text-text-dark md:text-3xl md:leading-normal`}
+          >
             <strong>Välkommen till NKMs nya hemsida</strong>
           </p>
 
           {upcoming && (
-            <div className="rounded bg-blue-100 dark:bg-blue-900 p-4 text-sm text-blue-900 dark:text-blue-100">
+            <div className="rounded bg-blue-100 p-4 text-sm text-blue-900 dark:bg-blue-900 dark:text-blue-100">
               <p className="font-semibold">Nästa event:</p>
               <p>{upcoming.name}</p>
-              <p>{new Date(upcoming.date).toLocaleDateString('sv-SE', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</p>
+              <p>
+                {new Date(upcoming.date).toLocaleDateString('sv-SE', {
+                  weekday: 'long',
+                  year: 'numeric',
+                  month: 'long',
+                  day: 'numeric',
+                })}
+              </p>
             </div>
           )}
 
@@ -43,15 +52,22 @@ export default async function Page() {
               <span>Medlemmar</span> <UserGroupIcon className="w-5 md:w-6" />
             </Link>
           </div>
-          <div className="mt-6 rounded-lg bg-surface-light dark:bg-surface-dark p-4 text-sm text-text-light dark:text-text-dark">
+          <div className="mt-6 rounded-lg bg-surface-light p-4 text-sm text-text-light dark:bg-surface-dark dark:text-text-dark">
             Vill du kontakta Nymble Klubbmästeri? Då kan du maila vårt klubbmästarpar på:
-            <a href="mailto:kbm@ths.kth.se" className="text-blue-600 hover:underline ml-1">kbm@ths.kth.se</a>
+            <a href="mailto:kbm@ths.kth.se" className="ml-1 text-blue-600 hover:underline">
+              kbm@ths.kth.se
+            </a>
           </div>
-          <div className="rounded-lg bg-surface-light dark:bg-surface-dark p-4 text-sm text-text-light dark:text-text-dark">
+          <div className="rounded-lg bg-surface-light p-4 text-sm text-text-light dark:bg-surface-dark dark:text-text-dark">
             Har du åsikter om hemsidan? Lägg till en issue på
-            <a href="https://github.com/Nymble-Klubbmasteri/operation-lost-goat" className="text-blue-600 hover:underline ml-1">GitHub</a>
+            <a
+              href="https://github.com/Nymble-Klubbmasteri/operation-lost-goat"
+              className="ml-1 text-blue-600 hover:underline"
+            >
+              GitHub
+            </a>
           </div>
-          <div className="mt-6 rounded-lg bg-surface-light dark:bg-surface-dark p-4 text-sm text-text-light dark:text-text-dark">
+          <div className="mt-6 rounded-lg bg-surface-light p-4 text-sm text-text-light dark:bg-surface-dark dark:text-text-dark">
             Utvecklad av: Weebmästare Dadde
           </div>
         </div>

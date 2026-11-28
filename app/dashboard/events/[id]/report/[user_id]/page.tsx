@@ -10,7 +10,11 @@ export const metadata: Metadata = {
   title: 'Rapportera',
 };
 
-export default async function Page({ params }: { params: Promise<{ id: string; user_id: string; }> }) {
+export default async function Page({
+  params,
+}: {
+  params: Promise<{ id: string; user_id: string }>;
+}) {
   const { id, user_id } = await params;
   const session = await auth();
   if (!session?.user.id || session.user.id != user_id) {
@@ -19,7 +23,7 @@ export default async function Page({ params }: { params: Promise<{ id: string; u
 
   const [event, time_report] = await Promise.all([
     fetchEventById(id),
-    fetchTimeReport(id, user_id)
+    fetchTimeReport(id, user_id),
   ]);
 
   if (!event || !eventIsReportable(event) || !event.workers.includes(user_id)) {

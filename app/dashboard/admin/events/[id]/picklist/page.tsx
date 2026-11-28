@@ -15,24 +15,18 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const session = await auth();
   if (!session?.user.role) {
     return (
-      <h1 className={`${lusitana.className} mb-4 text-xl md:text-2xl`}>
-        Du har ingen roll! :(
-      </h1>
+      <h1 className={`${lusitana.className} mb-4 text-xl md:text-2xl`}>Du har ingen roll! :(</h1>
     );
   }
   if (session.user.admin !== 'Yes') {
-    return (
-      <h1 className={`${lusitana.className} mb-4 text-xl md:text-2xl`}>
-        Du är inte admin!
-      </h1>
-    );
+    return <h1 className={`${lusitana.className} mb-4 text-xl md:text-2xl`}>Du är inte admin!</h1>;
   }
 
   const { id } = await params;
   const [event, picklist, items] = await Promise.all([
     fetchEventById(id),
     fetchPicklist(id),
-    fetchItems()
+    fetchItems(),
   ]);
 
   if (!event) {
@@ -51,7 +45,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
           },
         ]}
       />
-      <div className="rounded-md bg-surface-light dark:bg-surface-dark p-4 md:p-6">
+      <div className="rounded-md bg-surface-light p-4 dark:bg-surface-dark md:p-6">
         <CreateForm event_id={id} items={items} picklist={picklist} />
         <FormTable event_id={id} picklist={picklist} />
       </div>

@@ -10,7 +10,7 @@ import {
   LockClosedIcon,
   HandThumbUpIcon,
   HandThumbDownIcon,
-  LifebuoyIcon
+  LifebuoyIcon,
 } from '@heroicons/react/24/outline';
 import Link from 'next/link';
 import { Button } from '@/app/ui/button';
@@ -19,17 +19,15 @@ import { useFormState } from 'react-dom';
 import Image from 'next/image';
 import { useState } from 'react';
 
-export default function EditProfileForm({
-  user
-}: {
-  user: UserForm;
-}) {
-  const initialState = { message: "", errors: {} };
+export default function EditProfileForm({ user }: { user: UserForm }) {
+  const initialState = { message: '', errors: {} };
   const updateUserWithId = updateProfile.bind(null, user.id);
   const [state, dispatch] = useFormState(updateUserWithId, initialState);
 
-  const [nicePreview, setNicePreview] = useState(user.image_nice_url || "/users/evil-rabbit.png");
-  const [chaoticPreview, setChaoticPreview] = useState(user.image_chaotic_url || "/users/evil-rabbit.png");
+  const [nicePreview, setNicePreview] = useState(user.image_nice_url || '/users/evil-rabbit.png');
+  const [chaoticPreview, setChaoticPreview] = useState(
+    user.image_chaotic_url || '/users/evil-rabbit.png',
+  );
 
   const handlePreview = (e: React.ChangeEvent<HTMLInputElement>, setPreview: Function) => {
     const file = e.target.files?.[0];
@@ -43,12 +41,12 @@ export default function EditProfileForm({
   return (
     <>
       {state?.message && (
-        <div className="mb-4 rounded-md bg-green-100 p-4 text-sm text-green-800 border border-green-300">
+        <div className="mb-4 rounded-md border border-green-300 bg-green-100 p-4 text-sm text-green-800">
           {state.message}
         </div>
       )}
       <form action={dispatch}>
-        <div className="rounded-md bg-surface-light dark:bg-surface-dark p-4 md:p-6">
+        <div className="rounded-md bg-surface-light p-4 dark:bg-surface-dark md:p-6">
           {/* User Name */}
           <div className="mb-4">
             <label htmlFor="name" className="mb-2 block text-sm font-medium">
@@ -62,9 +60,9 @@ export default function EditProfileForm({
                   type="text"
                   defaultValue={user.name}
                   placeholder="Ange namn..."
-                  className="peer block w-full rounded-md border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 py-2 pl-10 text-sm text-gray-900 dark:text-gray-100 placeholder:text-gray-500 dark:placeholder:text-gray-400 outline-2"
+                  className="peer block w-full rounded-md border border-gray-200 bg-white py-2 pl-10 text-sm text-gray-900 outline-2 placeholder:text-gray-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:placeholder:text-gray-400"
                 />
-                <UserCircleIcon className="pointer-events-none absolute left-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-gray-500 dark:text-text-dark peer-focus:text-text-light dark:peer-focus:text-text-dark" />
+                <UserCircleIcon className="pointer-events-none absolute left-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-gray-500 peer-focus:text-text-light dark:text-text-dark dark:peer-focus:text-text-dark" />
               </div>
             </div>
           </div>
@@ -82,9 +80,9 @@ export default function EditProfileForm({
                   type="text"
                   defaultValue={user.nickname}
                   placeholder="Ange smeknamn..."
-                  className="peer block w-full rounded-md border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 py-2 pl-10 text-sm text-gray-900 dark:text-gray-100 placeholder:text-gray-500 dark:placeholder:text-gray-400 outline-2"
+                  className="peer block w-full rounded-md border border-gray-200 bg-white py-2 pl-10 text-sm text-gray-900 outline-2 placeholder:text-gray-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:placeholder:text-gray-400"
                 />
-                <UserCircleIcon className="pointer-events-none absolute left-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-gray-500 dark:text-text-dark peer-focus:text-text-light dark:peer-focus:text-text-dark" />
+                <UserCircleIcon className="pointer-events-none absolute left-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-gray-500 peer-focus:text-text-light dark:text-text-dark dark:peer-focus:text-text-dark" />
               </div>
             </div>
           </div>
@@ -102,9 +100,9 @@ export default function EditProfileForm({
                   type="text"
                   defaultValue={user.email}
                   placeholder="Ange email..."
-                  className="peer block w-full rounded-md border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 py-2 pl-10 text-sm text-gray-900 dark:text-gray-100 placeholder:text-gray-500 dark:placeholder:text-gray-400 outline-2"
+                  className="peer block w-full rounded-md border border-gray-200 bg-white py-2 pl-10 text-sm text-gray-900 outline-2 placeholder:text-gray-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:placeholder:text-gray-400"
                 />
-                <EnvelopeIcon className="pointer-events-none absolute left-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-gray-500 dark:text-text-dark peer-focus:text-text-light dark:peer-focus:text-text-dark" />
+                <EnvelopeIcon className="pointer-events-none absolute left-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-gray-500 peer-focus:text-text-light dark:text-text-dark dark:peer-focus:text-text-dark" />
               </div>
             </div>
           </div>
@@ -122,8 +120,8 @@ export default function EditProfileForm({
                   type="password"
                   defaultValue={user.password}
                   placeholder="Ange nytt lösenord..."
-                  className="peer block w-full rounded-md border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 py-2 pl-10 text-sm text-gray-900 dark:text-gray-100 placeholder:text-gray-500 dark:placeholder:text-gray-400 outline-2"
-                  aria-describedby='password-error'
+                  className="peer block w-full rounded-md border border-gray-200 bg-white py-2 pl-10 text-sm text-gray-900 outline-2 placeholder:text-gray-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:placeholder:text-gray-400"
+                  aria-describedby="password-error"
                   minLength={6}
                 />
                 <LockClosedIcon className="pointer-events-none absolute left-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-gray-500 dark:text-text-dark" />
@@ -144,9 +142,9 @@ export default function EditProfileForm({
                   type="text"
                   defaultValue={user.likes}
                   placeholder="Vad gillar du?"
-                  className="peer block w-full rounded-md border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 py-2 pl-10 text-sm text-gray-900 dark:text-gray-100 placeholder:text-gray-500 dark:placeholder:text-gray-400 outline-2"
+                  className="peer block w-full rounded-md border border-gray-200 bg-white py-2 pl-10 text-sm text-gray-900 outline-2 placeholder:text-gray-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:placeholder:text-gray-400"
                 />
-                <HandThumbUpIcon className="pointer-events-none absolute left-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-gray-500 dark:text-text-dark peer-focus:text-text-light dark:peer-focus:text-text-dark" />
+                <HandThumbUpIcon className="pointer-events-none absolute left-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-gray-500 peer-focus:text-text-light dark:text-text-dark dark:peer-focus:text-text-dark" />
               </div>
             </div>
           </div>
@@ -164,9 +162,9 @@ export default function EditProfileForm({
                   type="text"
                   defaultValue={user.dislikes}
                   placeholder="Vad ogillar du?"
-                  className="peer block w-full rounded-md border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 py-2 pl-10 text-sm text-gray-900 dark:text-gray-100 placeholder:text-gray-500 dark:placeholder:text-gray-400 outline-2"
+                  className="peer block w-full rounded-md border border-gray-200 bg-white py-2 pl-10 text-sm text-gray-900 outline-2 placeholder:text-gray-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:placeholder:text-gray-400"
                 />
-                <HandThumbDownIcon className="pointer-events-none absolute left-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-gray-500 dark:text-text-dark peer-focus:text-text-light dark:peer-focus:text-text-dark" />
+                <HandThumbDownIcon className="pointer-events-none absolute left-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-gray-500 peer-focus:text-text-light dark:text-text-dark dark:peer-focus:text-text-dark" />
               </div>
             </div>
           </div>
@@ -184,21 +182,23 @@ export default function EditProfileForm({
                   type="text"
                   defaultValue={user.food_pref}
                   placeholder="Ange matpreferenser... e.g. vegan"
-                  className="peer block w-full rounded-md border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 py-2 pl-10 text-sm outline-2 text-gray-900 dark:text-gray-100 placeholder:text-gray-500 dark:placeholder:text-gray-400"
+                  className="peer block w-full rounded-md border border-gray-200 bg-white py-2 pl-10 text-sm text-gray-900 outline-2 placeholder:text-gray-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:placeholder:text-gray-400"
                 />
-                <LifebuoyIcon className="pointer-events-none absolute left-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-gray-500 dark:text-gray-400 peer-focus:text-gray-900 dark:peer-focus:text-gray-100" />
+                <LifebuoyIcon className="pointer-events-none absolute left-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-gray-500 peer-focus:text-gray-900 dark:text-gray-400 dark:peer-focus:text-gray-100" />
               </div>
             </div>
           </div>
 
           {/* Profile Images */}
           <div className="mb-4">
-            <h2 className="mb-2 block text-sm font-medium text-text-light dark:text-text-dark">Dina Profilbilder</h2>
+            <h2 className="mb-2 block text-sm font-medium text-text-light dark:text-text-dark">
+              Dina Profilbilder
+            </h2>
             <div className="flex gap-4">
               <div className="flex flex-col items-center">
-                <p className="text-xs mb-1 text-text-light dark:text-text-dark">Fin</p>
+                <p className="mb-1 text-xs text-text-light dark:text-text-dark">Fin</p>
                 <Image
-                  src={user.image_nice_url || "/users/evil-rabbit.png"}
+                  src={user.image_nice_url || '/users/evil-rabbit.png'}
                   alt="Fin version"
                   width={160}
                   height={160}
@@ -206,9 +206,9 @@ export default function EditProfileForm({
                 />
               </div>
               <div className="flex flex-col items-center">
-                <p className="text-xs mb-1 text-text-light dark:text-text-dark">Kaotisk</p>
+                <p className="mb-1 text-xs text-text-light dark:text-text-dark">Kaotisk</p>
                 <Image
-                  src={user.image_chaotic_url || "/users/evil-rabbit.png"}
+                  src={user.image_chaotic_url || '/users/evil-rabbit.png'}
                   alt="Kaotisk version"
                   width={160}
                   height={160}
@@ -220,11 +220,13 @@ export default function EditProfileForm({
 
           {/* Upload New Images */}
           <div className="mb-4">
-            <h2 className="mb-2 block text-sm font-medium text-text-light dark:text-text-dark">Ladda upp nya profilbilder</h2>
+            <h2 className="mb-2 block text-sm font-medium text-text-light dark:text-text-dark">
+              Ladda upp nya profilbilder
+            </h2>
             <div className="flex gap-4">
               {/* Nice image upload */}
               <div className="flex flex-col items-center">
-                <label className="text-xs mb-1 text-text-light dark:text-text-dark">Fin</label>
+                <label className="mb-1 text-xs text-text-light dark:text-text-dark">Fin</label>
                 <Image
                   src={nicePreview}
                   alt="Nice preview"
@@ -244,7 +246,7 @@ export default function EditProfileForm({
 
               {/* Chaotic image upload */}
               <div className="flex flex-col items-center">
-                <label className="text-xs mb-1 text-text-light dark:text-text-dark">Kaotisk</label>
+                <label className="mb-1 text-xs text-text-light dark:text-text-dark">Kaotisk</label>
                 <Image
                   src={chaoticPreview}
                   alt="Chaotic preview"
@@ -263,7 +265,6 @@ export default function EditProfileForm({
               </div>
             </div>
           </div>
-
         </div>
         <div className="mt-6 flex justify-end gap-4">
           <Button type="submit">Spara ändringar</Button>
@@ -272,5 +273,3 @@ export default function EditProfileForm({
     </>
   );
 }
-
-

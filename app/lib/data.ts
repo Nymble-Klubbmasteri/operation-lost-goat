@@ -11,7 +11,7 @@ import {
   DisplayWorkers,
   TimeReport,
   Item,
-  PicklistItem
+  PicklistItem,
 } from '@/app/lib/definitions';
 import { unstable_noStore as noStore } from 'next/cache';
 
@@ -41,7 +41,7 @@ export async function fetchUserById(id: string) {
     `;
 
     const user = data.rows.map((user) => ({
-      ...user
+      ...user,
     }));
     return user[0];
   } catch (error) {
@@ -76,7 +76,7 @@ export async function fetchEventById(id: string) {
     `;
 
     const event = data.rows.map((event) => ({
-      ...event
+      ...event,
     }));
 
     return event[0];
@@ -140,8 +140,7 @@ export async function getUser(email: string) {
 export async function fetchEventsPages(query: string) {
   noStore();
   try {
-    const count = await
-      sql`
+    const count = await sql`
       SELECT COUNT(*)
         FROM events
         WHERE
@@ -159,8 +158,7 @@ export async function fetchEventsPages(query: string) {
 export async function fetchUsersPages(query: string) {
   noStore();
   try {
-    const count = await
-      sql`
+    const count = await sql`
       SELECT COUNT(*)
         FROM users
         WHERE 
@@ -180,8 +178,7 @@ export async function fetchUsersPages(query: string) {
 export async function fetchStreckUsersPages(query: string) {
   noStore();
   try {
-    const count = await
-      sql`
+    const count = await sql`
       SELECT COUNT(*)
         FROM users
         WHERE 
@@ -195,7 +192,6 @@ export async function fetchStreckUsersPages(query: string) {
 
     const totalPages = Math.ceil(Number(count.rows[0].count) / ITEMS_PER_PAGE);
     return totalPages;
-
   } catch (error) {
     console.error('Database Error:', error);
     throw new Error('Failed to fetch number of users.');
@@ -205,8 +201,7 @@ export async function fetchStreckUsersPages(query: string) {
 export async function fetchItemsPages(query: string) {
   noStore();
   try {
-    const count = await
-      sql`
+    const count = await sql`
       SELECT COUNT(*)
       FROM items
       WHERE
@@ -225,7 +220,7 @@ export async function fetchFilteredUsers(
   query: string,
   currentPage: number,
   sort: 'name' | 'email' | 'role' | 'balance' = 'name',
-  order: 'DESC' | 'ASC' = 'ASC'
+  order: 'DESC' | 'ASC' = 'ASC',
 ) {
   noStore();
   const offset = (currentPage - 1) * ITEMS_PER_PAGE;
@@ -411,10 +406,7 @@ export async function fetchFilteredUsers(
   }
 }
 
-export async function fetchStreckFilteredUsers(
-  query: string,
-  currentPage: number,
-) {
+export async function fetchStreckFilteredUsers(query: string, currentPage: number) {
   noStore();
   const offset = (currentPage - 1) * ITEMS_PER_PAGE;
 
@@ -452,7 +444,7 @@ export async function fetchFilteredEvents(
   query: string,
   currentPage: number,
   sort: 'name' | 'date' = 'date',
-  order: 'DESC' | 'ASC' = 'ASC'
+  order: 'DESC' | 'ASC' = 'ASC',
 ) {
   noStore();
   const offset = (currentPage - 1) * ITEMS_PER_PAGE;
@@ -669,8 +661,8 @@ export async function fetchUserNamesByIDs(ids: string[]) {
           FROM users
           WHERE users.id = ${id};
         `;
-        return (name.rows[0]); // optional chaining in case no result
-      })
+        return name.rows[0]; // optional chaining in case no result
+      }),
     );
     return results.filter(Boolean); // removes undefined if any id didn't exist
   } catch (error) {
@@ -803,7 +795,7 @@ export async function fetchUsersForDisplay() {
     `;
     return res.rows;
   } catch (error) {
-    console.error("Error fetching users for display:", error);
+    console.error('Error fetching users for display:', error);
   }
 }
 
@@ -821,7 +813,7 @@ export async function fetchMembersByRole(role: string) {
     `;
 
     // Convert the result to DisplayUser array
-    return result.rows.map(row => ({
+    return result.rows.map((row) => ({
       // name: row.name,
       // role: row.role,
       // image_nice_url: row.image_nice_url,
@@ -830,7 +822,7 @@ export async function fetchMembersByRole(role: string) {
       // dislikes: row.dislikes,
       // nickname: row.nickname,
       // title: row.title
-      ...row
+      ...row,
     }));
   } catch (error) {
     console.error('Database Error:', error);
@@ -922,7 +914,6 @@ export async function getUpcomingPub() {
     `;
 
     return res.rows[0];
-
   } catch (error) {
     console.error(error);
     // return {}
@@ -943,7 +934,7 @@ export async function getStreckPrice() {
     `;
     return res.rows[0];
   } catch (error) {
-    console.error("Error fetching streck price: ", error);
+    console.error('Error fetching streck price: ', error);
   }
 }
 
@@ -960,7 +951,7 @@ export async function getSwishNumber() {
     `;
     return res.rows[0];
   } catch (error) {
-    console.error("Error fetching swish_number: ", error);
+    console.error('Error fetching swish_number: ', error);
   }
 }
 
@@ -977,7 +968,7 @@ export async function getFlipperCode() {
     `;
     return res.rows[0];
   } catch (error) {
-    console.error("Error fetching flipper_kod: ", error);
+    console.error('Error fetching flipper_kod: ', error);
   }
 }
 
@@ -994,7 +985,7 @@ export async function getSkoldCode() {
     `;
     return res.rows[0];
   } catch (error) {
-    console.error("Error fetching skold_kod: ", error);
+    console.error('Error fetching skold_kod: ', error);
   }
 }
 
@@ -1037,10 +1028,8 @@ export async function fetchBank() {
         users u
     `;
 
-    return result.rows[0]
-  } catch (error) {
-
-  }
+    return result.rows[0];
+  } catch (error) {}
 }
 
 export async function fetchPaidEventsForExport(date_from: string, date_to: string) {
@@ -1119,7 +1108,7 @@ export async function fetchPaidEventsForExport(date_from: string, date_to: strin
         payment: event.payment,
       };
       for (let j = 0; j < events[i].workers.length; j++) {
-        const u = users.find(u => u.id === events[i].workers[j]);
+        const u = users.find((u) => u.id === events[i].workers[j]);
         if (u === undefined) {
           output.workers.push(null);
         } else {

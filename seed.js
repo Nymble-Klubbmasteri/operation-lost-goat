@@ -1,11 +1,5 @@
 const { db } = require('@vercel/postgres');
-const {
-  invoices,
-  customers,
-  revenue,
-  users,
-  events,
-} = require('./app/lib/placeholder-data.js');
+const { invoices, customers, revenue, users, events } = require('./app/lib/placeholder-data.js');
 const bcrypt = require('bcrypt');
 
 async function seedStreck(client) {
@@ -25,7 +19,7 @@ async function seedStreck(client) {
       time DATE DEFAULT NOW()
     );
     `;
-    
+
     // create the "streck" table if it doesnt exist
     const createTable = await client.sql`
       CREATE TABLE IF NOT EXISTS streck (
@@ -80,7 +74,7 @@ async function seedUsers(client) {
           INSERT INTO users (name, email, password, image_nice_url, image_chaotic_url, admin)
           VALUES (${user.name}, ${user.email}, ${hashedPassword}, ${user.image_nice_url}, ${user.image_chaotic_url}, ${user.admin})
           ON CONFLICT (id) DO NOTHING;
-          `;          
+          `;
         } else {
           return client.sql`
           INSERT INTO users (name, email, password, image_nice_url, image_chaotic_url)
@@ -299,8 +293,5 @@ async function main() {
 }
 
 main().catch((err) => {
-  console.error(
-    'An error occurred while attempting to seed the database:',
-    err,
-  );
+  console.error('An error occurred while attempting to seed the database:', err);
 });

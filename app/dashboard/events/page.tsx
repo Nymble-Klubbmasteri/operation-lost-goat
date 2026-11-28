@@ -26,7 +26,7 @@ export default async function Page({
   const sp = await searchParams;
   const query = sp?.query || '';
   const sort = sp?.sort || 'date';
-  const order = sp?.order === 'DESC' ? 'DESC' : 'ASC'; // Default to ASC  
+  const order = sp?.order === 'DESC' ? 'DESC' : 'ASC'; // Default to ASC
   const currentPage = Number(sp?.page) || 1;
 
   const totalPages = await fetchEventsPages(query);
@@ -35,11 +35,7 @@ export default async function Page({
 
   return (
     <main>
-      <Breadcrumbs
-        breadcrumbs={[
-          { label: 'Event', href: '/dashboard/events', active: true },
-        ]}
-      />
+      <Breadcrumbs breadcrumbs={[{ label: 'Event', href: '/dashboard/events', active: true }]} />
       <div className="flex items-center justify-between gap-2 md:mt-8">
         <Search placeholder="Sök bland event..." />
       </div>

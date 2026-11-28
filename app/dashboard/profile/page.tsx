@@ -19,11 +19,7 @@ export default async function Page() {
 
   return (
     <main>
-      <Breadcrumbs
-        breadcrumbs={[
-          { label: 'Profil', href: `/dashboard/profile`, active: true },
-        ]}
-      />
+      <Breadcrumbs breadcrumbs={[{ label: 'Profil', href: `/dashboard/profile`, active: true }]} />
       <Form user={user} />
     </main>
   );

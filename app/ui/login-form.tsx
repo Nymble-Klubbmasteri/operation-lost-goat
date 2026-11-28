@@ -1,11 +1,7 @@
 'use client';
 
 import { lusitana } from '@/app/ui/fonts';
-import {
-  AtSymbolIcon,
-  KeyIcon,
-  ExclamationCircleIcon,
-} from '@heroicons/react/24/outline';
+import { AtSymbolIcon, KeyIcon, ExclamationCircleIcon } from '@heroicons/react/24/outline';
 import { ArrowRightIcon } from '@heroicons/react/20/solid';
 import { Button } from '@/app/ui/button';
 import { useFormState, useFormStatus } from 'react-dom';
@@ -14,13 +10,10 @@ import { authenticate } from '@/app/lib/actions';
 export default function LoginForm() {
   const [errorMessage, dispatch] = useFormState(authenticate, undefined);
 
-
   return (
     <form action={dispatch} className="space-y-3">
-      <div className="flex-1 rounded-lg bg-surface-light dark:bg-surface-dark px-6 pb-4 pt-8">
-        <h1 className={`${lusitana.className} mb-3 text-2xl`}>
-          Var så god och logga in
-        </h1>
+      <div className="flex-1 rounded-lg bg-surface-light px-6 pb-4 pt-8 dark:bg-surface-dark">
+        <h1 className={`${lusitana.className} mb-3 text-2xl`}>Var så god och logga in</h1>
         <div className="w-full">
           <div>
             <label
@@ -63,11 +56,7 @@ export default function LoginForm() {
           </div>
         </div>
         <LoginButton />
-        <div
-          className="flex h-8 items-end space-x-1"
-          aria-live="polite"
-          aria-atomic="true"
-        >
+        <div className="flex h-8 items-end space-x-1" aria-live="polite" aria-atomic="true">
           {errorMessage && (
             <>
               <ExclamationCircleIcon className="h-5 w-5 text-red-500" />
