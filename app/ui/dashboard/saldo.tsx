@@ -38,22 +38,28 @@ export default async function SaldoBox({ id, role }: { id: string, role: string 
     : '#';
 
   return (
-    <div className="p-4 border rounded-lg shadow-md bg-surface-light dark:bg-surface-dark text-text-light dark:text-text-dark w-64 text-center">
-      <p className="text-lg font-semibold">Strecka av dig till: </p>
+    <div className="w-full min-w-0 break-words rounded-lg border border-gray-300 bg-surface-light p-4 text-center text-text-light shadow-md dark:border-gray-600 dark:bg-surface-dark dark:text-text-dark">
+      <p className="text-sm font-medium text-gray-600 dark:text-gray-300">Strecka av dig till</p>
       {swishNumber ? (
         <a
           href={swishUrl}
-          className="text-lg font-semibold underline underline-offset-4 hover:opacity-80"
+          className="inline-flex min-h-[44px] items-center text-lg font-semibold tabular-nums underline underline-offset-4 hover:opacity-80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
         >
           {swishNumber}
         </a>
       ) : (
-        <p className="text-lg font-semibold">Laddar...</p>
+        <p className="py-2">Swishnummer saknas</p>
       )}
-      <p className="text-lg font-semibold">Ditt Saldo:</p>
-      <p className="text-xl font-bold mt-2">{balance.balance !== null ? `${balance.balance} kr` : "Laddar..."}</p>
-      <p className="text-lg font-semibold">Antal Streck:</p>
-      <p className="text-xl font-bold mt-2">{num_streck.streck_count !== null ? `${num_streck.streck_count} st` : "Laddar..."}</p>
+      <dl className="mt-3 grid grid-cols-2 gap-4 border-t border-gray-300 pt-4 dark:border-gray-600">
+        <div className="min-w-0">
+          <dt className="text-sm font-medium text-gray-600 dark:text-gray-300">Ditt saldo</dt>
+          <dd className="mt-1 text-2xl font-bold tabular-nums">{balance.balance !== null ? `${balance.balance} kr` : '—'}</dd>
+        </div>
+        <div className="min-w-0">
+          <dt className="text-sm font-medium text-gray-600 dark:text-gray-300">Antal streck</dt>
+          <dd className="mt-1 text-2xl font-bold tabular-nums">{num_streck.streck_count !== null ? `${num_streck.streck_count}` : '—'}</dd>
+        </div>
+      </dl>
     </div>
   );
 }

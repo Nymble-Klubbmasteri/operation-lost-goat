@@ -7,7 +7,7 @@ import { useSession } from 'next-auth/react';
 
 export function Strecka({ id, role }: { id: string, role: string }) {
   const [showConfirmation, setShowConfirmation] = useState(false);
-  const [amount, setAmount] = useState(1); // Default amount 
+  const [amount, setAmount] = useState<number | ''>(1);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const submitting = useRef(false);
@@ -23,12 +23,17 @@ export function Strecka({ id, role }: { id: string, role: string }) {
   const handleStrecka = async (formData: FormData) => {
     // Lock synchronously, before React renders the disabled controls.
     if (submitting.current) return;
+    const requestedAmount = Number(formData.get('amount'));
+    if (!Number.isInteger(requestedAmount) || requestedAmount < 1 || requestedAmount > 1000) {
+      setError('Ange ett heltal mellan 1 och 1000.');
+      return;
+    }
     submitting.current = true;
     setIsSubmitting(true);
     setError(null);
 
     try {
-      await strecka(userId, Number(formData.get('amount')));
+      await strecka(userId, requestedAmount);
       setShowConfirmation(false);
       setAmount(1);
     } catch {
@@ -42,7 +47,7 @@ export function Strecka({ id, role }: { id: string, role: string }) {
   if (role === "Killing" || role === "Inaktiv" || role === "Utesluten") {
     return (
       <div>
-        Du får tyvärr inte strecka. Skill Issue
+        Din roll har inte behörighet att strecka.
       </div>
     )
   }
@@ -60,9 +65,8 @@ export function Strecka({ id, role }: { id: string, role: string }) {
   };
 
   const handleAmountChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const value = parseInt(e.target.value);
-    // Ensure amount is between 0 and 1000
-    setAmount(Math.max(0, Math.min(1000, value)));
+    const value = e.target.value;
+    setAmount(value === '' ? '' : Number(value));
   };
 
   return (
@@ -70,29 +74,29 @@ export function Strecka({ id, role }: { id: string, role: string }) {
       <button
         onClick={handleButtonClick}
         disabled={isSubmitting}
-        className='flex h-16 items-center rounded-lg bg-blue-600 px-4 text-sm font-medium text-white transition-colors hover:bg-blue-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 w-64 disabled:opacity-50 disabled:cursor-not-allowed'
+        className='flex h-16 items-center rounded-lg bg-blue-600 px-4 text-sm font-medium text-white transition-colors hover:bg-blue-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 w-full justify-center gap-3 disabled:opacity-50 disabled:cursor-not-allowed'
       >
         <Image
           src={can}
-          className="mr-2 flex"
+          className="h-10 w-10 sm:h-[60px] sm:w-[60px]"
           width={60}
           height={60}
-          alt='.'
+          alt=''
         />
-        <span className="hidden md:block mr-4 text-lg text-center">Strecka</span>
+        <span className="text-lg text-center">Strecka</span>
         <Image
           src={can}
-          className="mr-2 flex"
+          className="h-10 w-10 sm:h-[60px] sm:w-[60px]"
           width={60}
           height={60}
-          alt='.'
+          alt=''
         />
       </button>
 
       {/* Confirmation Modal with Form */}
       {showConfirmation && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <fieldset disabled={isSubmitting} className="bg-surface-light dark:bg-surface-dark p-6 rounded-lg shadow-lg max-w-sm w-full">
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
+          <fieldset disabled={isSubmitting} className="bg-surface-light dark:bg-surface-dark p-6 rounded-lg shadow-lg max-h-[calc(100dvh-2rem)] w-full min-w-0 max-w-sm overflow-y-auto">
             <h3 className="text-lg font-bold mb-4">Bekräfta streckning</h3>
 
             {error && <p role="alert" className="mb-4 text-red-600 dark:text-red-400">{error}</p>}
@@ -105,8 +109,9 @@ export function Strecka({ id, role }: { id: string, role: string }) {
                 <div className="flex items-center">
                   <button
                     type="button"
-                    onClick={() => setAmount(prev => Math.max(0, prev - 1))}
-                    className="px-3 py-1 bg-gray-200 dark:bg-gray-700 rounded-l-md"
+                    aria-label="Minska antal streck"
+                    onClick={() => setAmount(prev => Math.max(1, Math.min(1000, Math.trunc(prev || 1) - 1)))}
+                    className="min-h-[44px] min-w-[44px] px-3 py-2 bg-gray-200 text-gray-900 hover:bg-gray-300 dark:bg-gray-800 dark:text-gray-100 dark:hover:bg-gray-600 rounded-l-md"
                   >
                     -
                   </button>
@@ -114,35 +119,42 @@ export function Strecka({ id, role }: { id: string, role: string }) {
                     id="amount"
                     name="amount"
                     type="number"
+                    min="1"
                     max="1000"
-                    placeholder='0'
+                    step="1"
+                    required
+                    inputMode="numeric"
+                    placeholder='1'
                     value={amount}
                     onChange={handleAmountChange}
-                    className="w-16 text-black text-center border-t border-b border-gray-300 dark:border-gray-600 py-1"
+                    className="h-11 w-20 text-base text-black text-center border-t border-b border-gray-300 dark:border-gray-600 py-1"
                   />
                   <button
                     type="button"
-                    onClick={() => setAmount(prev => Math.min(1000, prev + 1))}
-                    className="px-3 py-1 bg-gray-200 dark:bg-gray-700 rounded-r-md"
+                    aria-label="Öka antal streck"
+                    onClick={() => setAmount(prev => Math.max(1, Math.min(1000, Math.trunc(prev || 0) + 1)))}
+                    className="min-h-[44px] min-w-[44px] px-3 py-2 bg-gray-200 text-gray-900 hover:bg-gray-300 dark:bg-gray-800 dark:text-gray-100 dark:hover:bg-gray-600 rounded-r-md"
                   >
                     +
                   </button>
                 </div>
               </div>
 
-              <p className="mb-6">Är du säker på att du vill strecka {amount === 777 ? 7 : amount} gång(er)?</p>
+              <p className="mb-6">
+                {amount === '' ? 'Ange antal streck för att fortsätta.' : `Är du säker på att du vill strecka ${amount === 777 ? 7 : amount} gång(er)?`}
+              </p>
 
               <div className="flex justify-end space-x-3">
                 <button
                   type="button"
                   onClick={handleCancel}
-                  className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-text-light dark:text-text-dark hover:bg-gray-100 dark:hover:bg-gray-600"
+                  className="min-h-[44px] px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-text-light dark:text-text-dark hover:bg-gray-100 dark:hover:bg-gray-600"
                 >
                   Avbryt
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="min-h-[44px] px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {isSubmitting ? 'Sparar...' : 'Bekräfta'}
                 </button>
