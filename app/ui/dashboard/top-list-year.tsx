@@ -9,8 +9,8 @@ export default async function TopListByYear() {
   return (
     <div className="min-w-0">
       <div className="mb-4 flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
-        <h2 className="text-xl font-bold">High Score {current_year}</h2>
-        <p className="text-sm font-medium text-gray-600 dark:text-gray-300">
+        <h2 className="text-center text-xl font-bold sm:text-left">High Score {current_year}</h2>
+        <p className="text-center text-sm font-medium sm:text-left text-gray-600 dark:text-gray-300">
           Totalt: <span className="font-bold text-text-light dark:text-text-dark">{tot_streck.streck_count} streck</span>
         </p>
       </div>

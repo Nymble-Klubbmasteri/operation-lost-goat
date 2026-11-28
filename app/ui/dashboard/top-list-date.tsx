@@ -8,7 +8,7 @@ export default async function TopListByDate() {
 
   return (
     <div className="min-w-0">
-      <h2 className="text-xl font-bold mb-4">High Score Senaste 24 Timmar</h2>
+      <h2 className="text-center text-xl font-bold sm:text-left mb-4">High Score Senaste 24 Timmar</h2>
 
       <div className="w-full min-w-0">
         <table className="w-full table-fixed text-sm sm:text-base bg-surface-light dark:bg-surface-dark border border-gray-300 dark:border-gray-600 shadow-md rounded-lg">

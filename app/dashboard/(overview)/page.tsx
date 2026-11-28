@@ -27,8 +27,8 @@ export default async function Page() {
   }
 
   return (
-    <main className="mx-auto w-full min-w-0">
-      <h1 className={`${lusitana.className} mb-6 text-xl md:text-2xl`}>
+    <main className="mx-auto w-full min-w-0 max-w-md md:max-w-none">
+      <h1 className={`${lusitana.className} mb-6 text-center text-xl md:text-left md:text-2xl`}>
         Nymble Klubbmästeri
       </h1>
 

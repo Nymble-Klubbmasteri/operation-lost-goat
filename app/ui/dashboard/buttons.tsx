@@ -70,19 +70,19 @@ export function Strecka({ id, role }: { id: string, role: string }) {
       <button
         onClick={handleButtonClick}
         disabled={isSubmitting}
-        className='flex h-16 items-center rounded-lg bg-blue-600 px-4 text-sm font-medium text-white transition-colors hover:bg-blue-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 w-full justify-center disabled:opacity-50 disabled:cursor-not-allowed'
+        className='flex h-16 items-center rounded-lg bg-blue-600 px-4 text-sm font-medium text-white transition-colors hover:bg-blue-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 w-full justify-center gap-3 disabled:opacity-50 disabled:cursor-not-allowed'
       >
         <Image
           src={can}
-          className="mr-2 h-10 w-10 sm:h-[60px] sm:w-[60px]"
+          className="h-10 w-10 sm:h-[60px] sm:w-[60px]"
           width={60}
           height={60}
           alt=''
         />
-        <span className="mr-4 text-lg text-center">Strecka</span>
+        <span className="text-lg text-center">Strecka</span>
         <Image
           src={can}
-          className="mr-2 h-10 w-10 sm:h-[60px] sm:w-[60px]"
+          className="h-10 w-10 sm:h-[60px] sm:w-[60px]"
           width={60}
           height={60}
           alt=''
