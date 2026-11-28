@@ -45,7 +45,7 @@ export default async function TopList() {
             ) : (
               <tr className="border-t border-gray-300 dark:border-gray-600 first:border-t-0 bg-surface-light dark:bg-surface-dark">
                 <td colSpan={3} className="px-3 py-4 text-center text-text-light dark:text-text-dark sm:px-6">
-                  No streck data found
+                  Inga streck registrerade ännu.
                 </td>
               </tr>
             )}

@@ -39,7 +39,7 @@ export default async function TopListByYear() {
             ) : (
               <tr>
                 <td colSpan={3} className="px-3 py-4 text-center text-text-light dark:text-text-dark sm:px-6">
-                  No streck data found
+                  Inga streck registrerade ännu.
                 </td>
               </tr>
             )}

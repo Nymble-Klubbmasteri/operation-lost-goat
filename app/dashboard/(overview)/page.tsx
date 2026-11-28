@@ -45,13 +45,15 @@ export default async function Page() {
             <SaldoBox id={session.user.id} role={session.user.role} />
           </Suspense>
 
-          <Suspense fallback={<div>Laddar Skölden Kod...</div>}>
-            <Skold_Kod id={session.user.id} role={session.user.role} />
-          </Suspense>
+          <div className="grid grid-cols-2 gap-3">
+            <Suspense fallback={<div>Laddar Skölden Kod...</div>}>
+              <Skold_Kod id={session.user.id} role={session.user.role} />
+            </Suspense>
 
-          <Suspense fallback={<div>Laddar Flipper Kod...</div>}>
-            <Flipper_kod id={session.user.id} role={session.user.role} />
-          </Suspense>
+            <Suspense fallback={<div>Laddar Flipper Kod...</div>}>
+              <Flipper_kod id={session.user.id} role={session.user.role} />
+            </Suspense>
+          </div>
         </div>
 
         {/* Right column with TopList (table) */}

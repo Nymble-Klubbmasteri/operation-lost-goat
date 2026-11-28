@@ -100,3 +100,26 @@ test('failed saves show an error, preserve the amount, and release the lock', as
   h.calls[1].resolve();
   await retry;
 });
+
+
+test('invalid amounts do not save and leave the form available for correction', async () => {
+  const h = setup();
+  for (const value of ['', '0', '-1', '1.5', '1001', 'not-a-number']) {
+    await h.byType(h.render(), 'form').props.action({ get: () => value });
+    assert.equal(h.calls.length, 0);
+    assert.ok(h.find(h.render(), node => node.props?.role === 'alert'));
+    assert.equal(h.byType(h.render(), 'fieldset').props.disabled, false);
+  }
+});
+
+test('clearing the amount stays editable and the plus control restores one streck', async () => {
+  const h = setup();
+  h.byType(h.render(), 'input').props.onChange({ target: { value: '' } });
+  assert.equal(h.byType(h.render(), 'input').props.value, '');
+  h.find(h.render(), node => node.props?.['aria-label'] === 'Öka antal streck').props.onClick();
+  assert.equal(h.byType(h.render(), 'input').props.value, 1);
+  const save = h.byType(h.render(), 'form').props.action({ get: () => '1' });
+  assert.equal(h.calls[0].amount, 1);
+  h.calls[0].resolve();
+  await save;
+});

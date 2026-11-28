@@ -20,7 +20,7 @@ import clsx from 'clsx';
 // Depending on the size of the application, this would be stored in a database.
 const links = [
   { name: 'Strecka', href: '/dashboard', icon: TicketIcon, adminProtect: false, marskalkProtect: false },
-  { name: 'Medlemmar', href: '/dashboard/members/marskalkar', icon: UsersIcon, adminProtect: false, marskalkProtect: false },
+  { name: 'Medlemmar', matchPrefix: '/dashboard/members', href: '/dashboard/members/marskalkar', icon: UsersIcon, adminProtect: false, marskalkProtect: false },
   { name: 'Profil', href: '/dashboard/profile', icon: UserIcon, adminProtect: false, marskalkProtect: false },
   { name: 'Event', href: '/dashboard/events', icon: NewspaperIcon, adminProtect: false, marskalkProtect: false },
   { name: 'Mitt Schema', mobileName: 'Schema', href: '/dashboard/schedule', icon: CalendarIcon, adminProtect: false, marskalkProtect: false },
@@ -39,6 +39,12 @@ export default function NavLinks({ role, admin }: { role: string, admin: string 
     <>
       {links.map((link) => {
         const LinkIcon = link.icon;
+        const matchPrefix = link.matchPrefix ?? link.href;
+        const isActive = pathname === link.href || (
+          link.href !== '/dashboard' && (
+            pathname === matchPrefix || pathname.startsWith(`${matchPrefix}/`)
+          )
+        );
         if (link.adminProtect) {
           if (admin !== "Yes") {
             return null;
@@ -54,10 +60,12 @@ export default function NavLinks({ role, admin }: { role: string, admin: string 
             key={link.name}
             href={link.href}
             aria-label={link.name}
+            aria-current={pathname === link.href ? 'page' : isActive ? 'location' : undefined}
             className={clsx(
-              'flex h-16 w-[calc(25%-0.375rem)] flex-none flex-col items-center justify-center gap-1 rounded-md bg-surface-light dark:bg-surface-dark px-1 py-2 text-xs font-medium hover:bg-sky-100 dark:hover:bg-sky-900 hover:text-blue-600 dark:hover:text-blue-400 md:h-[48px] md:w-full md:flex-row md:gap-2 md:justify-start md:p-2 md:px-3 md:text-sm',
+              'flex h-16 w-[calc(25%-0.375rem)] flex-none flex-col items-center justify-center gap-1 rounded-md px-1 py-2 text-xs font-medium hover:bg-sky-100 dark:hover:bg-sky-900 hover:text-blue-600 dark:hover:text-blue-400 md:h-[48px] md:w-full md:flex-row md:gap-2 md:justify-start md:p-2 md:px-3 md:text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600',
               {
-                'bg-sky-100 text-blue-600 dark:bg-sky-900 dark:text-blue-400': pathname === link.href,
+                'bg-sky-100 text-blue-600 dark:bg-sky-900 dark:text-blue-400': isActive,
+                'bg-surface-light dark:bg-surface-dark': !isActive,
               },
             )}
           >

@@ -20,7 +20,7 @@ export default async function SideNav({ role, admin }: { role: string, admin: st
             await signOut();
           }}
         >
-          <button aria-label="Logga ut" className="flex h-16 w-full flex-col items-center justify-center gap-1 rounded-md bg-surface-light dark:bg-surface-dark px-1 py-2 text-xs font-medium hover:bg-sky-100 dark:hover:bg-sky-900 hover:text-blue-600 dark:hover:text-blue-400 md:h-[48px] md:flex-row md:gap-2 md:justify-start md:p-2 md:px-3 md:text-sm">
+          <button aria-label="Logga ut" className="flex h-16 w-full flex-col items-center justify-center gap-1 rounded-md bg-surface-light dark:bg-surface-dark px-1 py-2 text-xs font-medium hover:bg-sky-100 dark:hover:bg-sky-900 hover:text-blue-600 dark:hover:text-blue-400 md:h-[48px] md:flex-row md:gap-2 md:justify-start md:p-2 md:px-3 md:text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600">
             <ArrowLeftStartOnRectangleIcon className="h-5 w-5 md:h-6 md:w-6" />
             <div>Logga ut</div>
           </button>
