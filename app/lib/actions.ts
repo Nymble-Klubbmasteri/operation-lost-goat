@@ -24,7 +24,7 @@ async function uploadToGCS(file: File, filename: string): Promise<string> {
   await fileRef.save(pngBuffer, {
     resumable: false,
     public: true,
-    metadata: { contentType: file.type },
+    metadata: { contentType: 'image/png' },
   });
 
   return `https://storage.googleapis.com/${bucketName}/${filename}`;

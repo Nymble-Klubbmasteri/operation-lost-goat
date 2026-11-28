@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import Image from 'next/image';
+import CropDialog from './crop-dialog';
 import { ArrowsPointingOutIcon, ArrowUpTrayIcon, XMarkIcon } from '@heroicons/react/24/outline';
 
 export default function ProfileImagePicker({
@@ -15,7 +16,10 @@ export default function ProfileImagePicker({
 }) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
+  const upload = useRef<HTMLInputElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
+  const [draft, setDraft] = useState<{ url: string; name: string } | null>(null);
+  const [error, setError] = useState('');
   const [selection, setSelection] = useState<{ url: string; name: string } | null>(null);
   const image = selection?.url || currentImage || '/users/evil-rabbit.png';
 
@@ -24,6 +28,12 @@ export default function ProfileImagePicker({
       if (selection) URL.revokeObjectURL(selection.url);
     };
   }, [selection]);
+
+  useEffect(() => {
+    return () => {
+      if (draft) URL.revokeObjectURL(draft.url);
+    };
+  }, [draft]);
 
   return (
     <div className="min-w-0 rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-600 dark:bg-gray-800">
@@ -52,16 +62,24 @@ export default function ProfileImagePicker({
       <input
         ref={input}
         id={id}
-        name={name}
         type="file"
         accept="image/*"
         className="peer sr-only"
         aria-describedby={`${id}-status`}
         onChange={(event) => {
           const file = event.target.files?.[0];
-          if (file) setSelection({ url: URL.createObjectURL(file), name: file.name });
+          event.target.value = '';
+          setError('');
+          if (!file) return;
+          if (file.type && !file.type.startsWith('image/')) {
+            setError('Välj en bildfil.');
+            return;
+          }
+          setDraft({ url: URL.createObjectURL(file), name: file.name });
         }}
       />
+      {/* Only a confirmed crop has a named input and can be submitted. */}
+      <input ref={upload} name={name} type="file" hidden />
       <label
         htmlFor={id}
         className="mt-3 flex min-h-[44px] cursor-pointer items-center justify-center gap-1 rounded-lg border border-gray-300 px-1 py-2 text-sm font-medium transition-colors hover:bg-gray-100 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-blue-500 dark:border-gray-600 dark:hover:bg-gray-700 sm:gap-2 sm:px-2"
@@ -76,12 +94,39 @@ export default function ProfileImagePicker({
       >
         {selection ? selection.name : 'Tryck på bilden för att förstora.'}
       </p>
+      {error && (
+        <p role="alert" className="mt-2 text-xs text-red-600 dark:text-red-400">
+          {error}
+        </p>
+      )}
+      {draft && (
+        <CropDialog
+          key={draft.url}
+          source={draft.url}
+          filename={draft.name}
+          label={label}
+          onCancel={() => {
+            setDraft(null);
+            input.current?.focus();
+          }}
+          onConfirm={(file) => {
+            const transfer = new DataTransfer();
+            transfer.items.add(file);
+            if (!upload.current) throw new Error('Missing upload input');
+            upload.current.files = transfer.files;
+            setSelection({ url: URL.createObjectURL(file), name: file.name });
+            setDraft(null);
+            input.current?.focus();
+          }}
+        />
+      )}
       {selection && (
         <button
           type="button"
           className="mt-1 min-h-[44px] text-sm text-blue-600 underline underline-offset-4 dark:text-blue-400"
           onClick={() => {
-            if (input.current) input.current.value = '';
+            if (upload.current) upload.current.value = '';
+            input.current?.focus();
             setSelection(null);
           }}
         >
