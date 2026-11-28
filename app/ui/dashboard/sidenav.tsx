@@ -10,7 +10,8 @@ export default async function SideNav({ role, admin }: { role: string, admin: st
       <div className="mb-2 flex h-20 rounded-md p-4 md:h-40 justify-center items-center">
         <NKMLogo className="max-h-full w-auto object-contain" />
       </div>
-      <div className="flex min-w-0 grow flex-row gap-2 overflow-x-auto md:flex-col md:overflow-y-auto ">        <NavLinks role={role} admin={admin} />
+      <div className="flex min-w-0 grow flex-row gap-2 overflow-x-auto md:flex-col md:overflow-y-auto">
+        <NavLinks role={role} admin={admin} />
         <div className="hidden h-auto w-full grow rounded-md bg-surface-light dark:bg-surface-dark md:block"></div>
         <form
           className="shrink-0"
