@@ -1,0 +1,24 @@
+# Sensitive code and repository policy require Erik or Kevin.
+# Ordinary UI/content changes can be approved by any reviewer with write access.
+# One listed owner is sufficient; the PR author cannot approve their own PR.
+/.github/ @Karamellkungen @azraneth
+/auth.ts @Karamellkungen @azraneth
+/auth.config.ts @Karamellkungen @azraneth
+/middleware.ts @Karamellkungen @azraneth
+/app/api/ @Karamellkungen @azraneth
+/app/lib/ @Karamellkungen @azraneth
+/app/dashboard/admin/ @Karamellkungen @azraneth
+/app/ui/admin/ @Karamellkungen @azraneth
+/app/dashboard/events/ @Karamellkungen @azraneth
+/package.json @Karamellkungen @azraneth
+/package-lock.json @Karamellkungen @azraneth
+/next.config.* @Karamellkungen @azraneth
+/tsconfig.json @Karamellkungen @azraneth
+/types/ @Karamellkungen @azraneth
+/.oxlintrc.json @Karamellkungen @azraneth
+/.oxfmtrc.json @Karamellkungen @azraneth
+/seed*.js @Karamellkungen @azraneth
+/migrations/ @Karamellkungen @azraneth
+/scripts/ @Karamellkungen @azraneth
+/vercel.json @Karamellkungen @azraneth
+/tests/ @Karamellkungen @azraneth
