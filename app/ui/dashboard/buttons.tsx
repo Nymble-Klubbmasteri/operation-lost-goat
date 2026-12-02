@@ -3,7 +3,6 @@ import { strecka } from '@/app/lib/actions';
 import can from '@/app/icons/favicon-96x96.png';
 import Image from 'next/image';
 import { useRef, useState } from 'react';
-import { useSession } from 'next-auth/react';
 
 export function Strecka({ id, role }: { id: string; role: string }) {
   const [showConfirmation, setShowConfirmation] = useState(false);
@@ -11,9 +10,8 @@ export function Strecka({ id, role }: { id: string; role: string }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const submitting = useRef(false);
-  const { data: session } = useSession();
-  const userId = id ?? session?.user?.id;
-  const userRole = role ?? session?.user?.role;
+  const userId = id;
+  const userRole = role;
 
   if (!userId || !userRole) {
     return <div>Session expired. Ladda om sidan för att fortsätta.</div>;

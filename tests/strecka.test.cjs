@@ -35,7 +35,6 @@ function setup() {
     require(name) {
       if (name === 'react') return react;
       if (name === 'react/jsx-runtime') return require(name);
-      if (name === 'next-auth/react') return { useSession: () => ({ data: null }) };
       if (name === 'next/image') return { default: 'img' };
       if (name.endsWith('.png')) return { default: '' };
       if (name === '@/app/lib/actions')
