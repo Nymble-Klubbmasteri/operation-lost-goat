@@ -628,17 +628,14 @@ export async function fetchUserNamesByIDs(ids: string[]) {
   noStore();
 
   try {
-    const results = await Promise.all(
-      ids.map(async (id) => {
-        const name = await sql<DisplayWorkers>`
-          SELECT name, nickname
-          FROM users
-          WHERE users.id = ${id};
-        `;
-        return name.rows[0]; // optional chaining in case no result
-      }),
+    if (ids.length === 0) return [];
+    const result = await sql.query<DisplayWorkers & { id: string }>(
+      'SELECT id, name, nickname FROM users WHERE id = ANY($1::uuid[])',
+      [ids],
     );
-    return results.filter(Boolean); // removes undefined if any id didn't exist
+    const names = new Map(result.rows.map(({ id, name, nickname }) => [id, { name, nickname }]));
+    // SQL may return a different order; retain the event's order and duplicate IDs.
+    return ids.map((id) => names.get(id)).filter((user): user is DisplayWorkers => Boolean(user));
   } catch (error) {
     console.error('Failed to fetch user names Error:', error);
     return [];

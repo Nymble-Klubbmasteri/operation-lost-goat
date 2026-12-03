@@ -1,8 +1,14 @@
 import { fetchBalanceByID, getNumStreckUser, getSwishNumber } from '@/app/lib/data';
 
 export default async function SaldoBox({ id, role }: { id: string; role: string }) {
-  const balance = await fetchBalanceByID(id);
-  const num_streck = await getNumStreckUser(id);
+  if (role === 'Killing' || role === 'Inaktiv' || role === 'Utesluten') {
+    return <div></div>;
+  }
+  const [balance, num_streck, sn] = await Promise.all([
+    fetchBalanceByID(id),
+    getNumStreckUser(id),
+    getSwishNumber(),
+  ]);
 
   if (!balance) {
     return <div>Hittade inte ditt saldo...</div>;
@@ -11,12 +17,6 @@ export default async function SaldoBox({ id, role }: { id: string; role: string 
   if (!num_streck) {
     return <div>Hittade inte ditt saldo...</div>;
   }
-
-  if (role === 'Killing' || role === 'Inaktiv' || role === 'Utesluten') {
-    return <div></div>;
-  }
-
-  let sn = await getSwishNumber();
 
   const swishNumber = sn?.value?.replace(/[\s-]/g, '') ?? '';
   const swishPayee = swishNumber.startsWith('0')

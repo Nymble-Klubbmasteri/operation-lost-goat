@@ -20,9 +20,11 @@ import Table from '../picklist/table';
 
 export default async function SeeEvent({ event, user_id }: { event: EventForm; user_id: string }) {
   const event_id = event.id;
-  const workers = await fetchUserNamesByIDs(event.workers);
-  const reserves = await fetchUserNamesByIDs(event.reserves);
-  const picklist = await fetchPicklist(event_id);
+  const [workers, reserves, picklist] = await Promise.all([
+    fetchUserNamesByIDs(event.workers),
+    fetchUserNamesByIDs(event.reserves),
+    fetchPicklist(event_id),
+  ]);
 
   const current_date_time = new Date();
   const event_work_start_date_time = eventWorkStartDateTime(event);

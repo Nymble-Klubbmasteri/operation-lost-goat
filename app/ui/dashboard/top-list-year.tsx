@@ -2,8 +2,10 @@ import { countAllStreck, getTopListByYear } from '@/app/lib/data';
 
 export default async function TopListByYear() {
   const current_year = new Date().getFullYear();
-  const top_list = await getTopListByYear();
-  const tot_streck = await countAllStreck(current_year);
+  const [top_list, tot_streck] = await Promise.all([
+    getTopListByYear(),
+    countAllStreck(current_year),
+  ]);
   const tl_length = top_list.length;
 
   return (

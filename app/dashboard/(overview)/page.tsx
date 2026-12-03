@@ -7,7 +7,6 @@ import SaldoBox from '@/app/ui/dashboard/saldo';
 import TopList from '@/app/ui/dashboard/top-list';
 import TopListByYear from '@/app/ui/dashboard/top-list-year';
 import TopListByDate from '@/app/ui/dashboard/top-list-date';
-import { SessionProvider } from 'next-auth/react';
 import Skold_Kod from '@/app/ui/dashboard/skold_kod';
 import Flipper_kod from '@/app/ui/dashboard/flipper_kod';
 
@@ -33,11 +32,7 @@ export default async function Page() {
       <div className="grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
         {/* Left column with Strecka and SaldoBox */}
         <div className="min-w-0 space-y-6">
-          <Suspense fallback={<div>Laddar Strecka...</div>}>
-            <SessionProvider>
-              <Strecka id={session.user.id} role={session.user.role} />
-            </SessionProvider>
-          </Suspense>
+          <Strecka id={session.user.id} role={session.user.role} />
 
           <Suspense fallback={<div>Laddar Saldo...</div>}>
             <SaldoBox id={session.user.id} role={session.user.role} />

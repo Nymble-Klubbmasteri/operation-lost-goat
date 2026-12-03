@@ -2,9 +2,11 @@ import { averageStreckPerDay, countAllStreck, getTopList } from '@/app/lib/data'
 // wiiii
 
 export default async function TopList() {
-  const top_list = await getTopList();
-  const tot_streck = await countAllStreck(0);
-  const average_streck = await averageStreckPerDay();
+  const [top_list, tot_streck, average_streck] = await Promise.all([
+    getTopList(),
+    countAllStreck(0),
+    averageStreckPerDay(),
+  ]);
   const tl_length = top_list.length;
 
   return (

@@ -2,9 +2,7 @@
 
 import { useState } from 'react';
 import { removeStreck, updateBalance } from '@/app/lib/actions'; // adjust path if needed
-import { useSession } from 'next-auth/react'; // if you're using next-auth
 import { MinusIcon, PencilIcon, PlusIcon } from '@heroicons/react/24/outline';
-import { auth } from '@/auth';
 import toast from 'react-hot-toast';
 
 export function AdjustBalanceButton({ userId, adminId }: { userId: string; adminId: string }) {
