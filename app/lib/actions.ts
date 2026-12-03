@@ -10,6 +10,7 @@ import bcrypt from 'bcrypt';
 import { getGCSClient } from './gcs';
 import sharp from 'sharp';
 import { Streck, User } from './definitions';
+import { randomUUID } from 'node:crypto';
 
 const bucketName = process.env.GCS_BUCKET_NAME!;
 const storage = getGCSClient().bucket(bucketName);
@@ -27,6 +28,13 @@ async function uploadToGCS(file: File, filename: string): Promise<string> {
   });
 
   return `https://storage.googleapis.com/${bucketName}/${filename}`;
+}
+
+async function uploadProfileImage(entry: FormDataEntryValue | null, kind: string, id: string) {
+  if (!(entry instanceof File) || entry.size === 0) return null;
+
+  // A new object URL bypasses cached copies and keeps the previous photo available until saved.
+  return uploadToGCS(entry, `users/${kind}-${id}-${randomUUID()}.png`);
 }
 
 export type UserState = {
@@ -544,21 +552,14 @@ export async function updateProfile(id: string, prevState: UserState, formData: 
   var { name, email, password, likes, dislikes, nickname, food_pref } = validatedFields.data;
   email = email.toLowerCase();
 
-  // ⬇️ Handle file uploads
-  const niceFile = formData.get('image_nice') as File | null;
-  const chaoticFile = formData.get('image_chaotic') as File | null;
-
-  let niceUrl = null;
-  let chaoticUrl = null;
-
-  if (niceFile && niceFile.size > 0) {
-    const filename = `users/nice-${id}.png`;
-    niceUrl = await uploadToGCS(niceFile, filename);
-  }
-
-  if (chaoticFile && chaoticFile.size > 0) {
-    const filename = `users/chaotic-${id}.png`;
-    chaoticUrl = await uploadToGCS(chaoticFile, filename);
+  let niceUrl;
+  let chaoticUrl;
+  try {
+    niceUrl = await uploadProfileImage(formData.get('image_nice'), 'nice', id);
+    chaoticUrl = await uploadProfileImage(formData.get('image_chaotic'), 'chaotic', id);
+  } catch (error) {
+    console.error('Profile image upload failed:', error);
+    return { message: 'Profilbilden kunde inte laddas upp. Försök igen.' };
   }
 
   var hashedPassword;
@@ -614,10 +615,10 @@ export async function updateProfile(id: string, prevState: UserState, formData: 
     }
   } catch (error) {
     console.error('Error:', error);
-    return { message: 'Database Error: Failed to Update User' };
+    return { message: 'Profilen kunde inte sparas. Försök igen.' };
   }
   revalidatePath('/dashboard/profile');
-  return { message: 'Profilen uppdaterades!' };
+  return { message: 'Profilen uppdaterades!', saved: true as const };
 }
 
 const UpdateEvent = EventFormSchema.omit({ id: true, workers: true, reserves: true });

@@ -4,6 +4,10 @@ const { test } = require('node:test');
 const vm = require('node:vm');
 const ts = require('typescript');
 
+const profileActions = ts.transpileModule(readFileSync('app/lib/actions.ts', 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText;
+
 function cropper({ sizes = [1000], decodeError = false, contextAvailable = true } = {}) {
   const calls = [];
   const qualities = [];
@@ -126,4 +130,93 @@ test('server stores converted PNG data with PNG metadata even for a cropped JPEG
   assert.equal(saves[0].bytes, png);
   assert.equal(saves[0].options.metadata.contentType, 'image/png');
   assert.equal(result, 'https://storage.googleapis.com/fixture/users/test.png');
+});
+
+function profileSave({ failUpload = false } = {}) {
+  const uploads = [];
+  const writes = [];
+  const revalidated = [];
+  const exports = {};
+  const modules = {
+    '@vercel/postgres': {
+      sql: async (parts, ...values) => {
+        writes.push({ query: parts.join('?'), values });
+        return { rowCount: 1 };
+      },
+    },
+    zod: require('zod'),
+    'next/cache': { revalidatePath: (path) => revalidated.push(path) },
+    'next/navigation': {},
+    '@/auth': {},
+    'next-auth': {},
+    bcrypt: {},
+    './gcs': {
+      getGCSClient: () => ({
+        bucket: () => ({
+          file: (name) => ({
+            async save() {
+              if (failUpload) throw new Error('Storage unavailable');
+              uploads.push(name);
+            },
+          }),
+        }),
+      }),
+    },
+    sharp: { default: () => ({ png: () => ({ toBuffer: async () => Buffer.from('PNG') }) }) },
+    'node:crypto': require('node:crypto'),
+  };
+  vm.runInNewContext(profileActions, {
+    exports,
+    Buffer,
+    File,
+    process: { env: { GCS_BUCKET_NAME: 'fixture' } },
+    console: { error() {} },
+    require(name) {
+      assert.ok(name in modules, `Unexpected dependency: ${name}`);
+      return modules[name];
+    },
+  });
+  const form = new FormData();
+  for (const [field, value] of Object.entries({
+    name: 'Test member',
+    email: 'member@example.test',
+    password: '',
+    likes: '',
+    dislikes: '',
+    nickname: '',
+    food_pref: '',
+  })) {
+    form.set(field, value);
+  }
+  const update = () => exports.updateProfile('fixture-user', {}, form);
+  return { form, update, uploads, writes, revalidated };
+}
+
+test('replacing a profile photo writes a fresh URL on each save and leaves the other slot alone', async () => {
+  const { form, update, uploads, writes, revalidated } = profileSave();
+  form.set('image_nice', new File(['crop'], 'cropped.jpg', { type: 'image/jpeg' }));
+  form.set('image_chaotic', new File([], ''));
+  assert.equal((await update()).saved, true);
+  assert.equal((await update()).saved, true);
+  assert.equal(uploads.length, 2);
+  assert.match(uploads[0], /^users\/nice-fixture-user-.*\.png$/);
+  assert.notEqual(uploads[0], uploads[1]);
+  for (const upload of uploads) {
+    assert.ok(
+      writes.some(({ values }) =>
+        values.includes(`https://storage.googleapis.com/fixture/${upload}`),
+      ),
+    );
+  }
+  assert.deepEqual(revalidated, ['/dashboard/profile', '/dashboard/profile']);
+});
+
+test('an upload failure returns a visible error without saving the profile or its photo URLs', async () => {
+  const { form, update, writes, revalidated } = profileSave({ failUpload: true });
+  form.set('image_chaotic', new File(['crop'], 'cropped.jpg', { type: 'image/jpeg' }));
+  const result = await update();
+  assert.equal(result.message, 'Profilbilden kunde inte laddas upp. Försök igen.');
+  assert.equal(result.saved, undefined);
+  assert.deepEqual(writes, []);
+  assert.deepEqual(revalidated, []);
 });

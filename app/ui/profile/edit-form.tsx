@@ -11,23 +11,52 @@ import {
 } from '@heroicons/react/24/outline';
 import { Button } from '@/app/ui/button';
 import { updateProfile } from '@/app/lib/actions';
-import { useActionState } from 'react';
-import ProfileImagePicker from './image-picker';
+import {
+  startTransition,
+  useActionState,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from 'react';
+import ProfileImagePicker, { type PhotoSelection } from './image-picker';
+
+type PhotoField = 'image_nice' | 'image_chaotic';
 
 export default function EditProfileForm({ user }: { user: UserForm }) {
   const initialState = { message: '', errors: {} };
   const updateUserWithId = updateProfile.bind(null, user.id);
-  const [state, dispatch] = useActionState(updateUserWithId, initialState);
+  const [state, dispatch, pending] = useActionState<
+    Awaited<ReturnType<typeof updateProfile>>,
+    FormData
+  >(updateUserWithId, initialState);
+  const [photos, setPhotos] = useState<Partial<Record<PhotoField, PhotoSelection>>>({});
+  const passwordInput = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (state.saved) {
+      setPhotos({});
+      if (passwordInput.current) passwordInput.current.value = '';
+    }
+  }, [state]);
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending) return;
+    const formData = new FormData(event.currentTarget);
+    for (const [field, selection] of Object.entries(photos)) {
+      if (selection) formData.set(field, selection.file);
+    }
+    startTransition(() => dispatch(formData));
+  }
 
   return (
     <>
-      {state?.message && (
-        <div className="mb-4 rounded-md border border-green-300 bg-green-100 p-4 text-sm text-green-800">
-          {state.message}
-        </div>
-      )}
-      <form action={dispatch}>
-        <div className="rounded-md bg-surface-light p-4 md:p-6 dark:bg-surface-dark">
+      <form action={dispatch} onSubmit={submit} aria-busy={pending}>
+        <fieldset
+          disabled={pending}
+          className="min-w-0 rounded-md bg-surface-light p-4 md:p-6 dark:bg-surface-dark"
+        >
           {/* User Name */}
           <div className="mb-4">
             <label htmlFor="name" className="mb-2 block text-sm font-medium">
@@ -96,10 +125,11 @@ export default function EditProfileForm({ user }: { user: UserForm }) {
             <div className="relative mt-2 rounded-md">
               <div className="relative">
                 <input
+                  ref={passwordInput}
                   id="password"
                   name="password"
                   type="password"
-                  defaultValue={user.password}
+                  autoComplete="new-password"
                   placeholder="Ange nytt lösenord..."
                   className="peer block w-full rounded-md border border-gray-200 bg-white py-2 pl-10 text-sm text-gray-900 outline-2 placeholder:text-gray-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:placeholder:text-gray-400"
                   aria-describedby="password-error"
@@ -174,27 +204,49 @@ export default function EditProfileForm({ user }: { user: UserForm }) {
             <legend className="mb-3 text-sm font-medium">Dina profilbilder</legend>
             <div className="grid max-w-lg grid-cols-2 gap-3 sm:gap-4">
               <ProfileImagePicker
-                name="image_nice"
                 label="Fin"
                 currentImage={user.image_nice_url}
+                selection={photos.image_nice}
+                onSelectionChange={(selection) =>
+                  setPhotos((current) => ({ ...current, image_nice: selection }))
+                }
               />
               <ProfileImagePicker
-                name="image_chaotic"
                 label="Kaotisk"
                 currentImage={user.image_chaotic_url}
+                selection={photos.image_chaotic}
+                onSelectionChange={(selection) =>
+                  setPhotos((current) => ({ ...current, image_chaotic: selection }))
+                }
               />
             </div>
             <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
               Nya bilder sparas när du trycker på Spara ändringar.
             </p>
           </fieldset>
-        </div>
+        </fieldset>
         <div className="mt-6 flex justify-end gap-4">
-          <Button type="submit" className="min-h-[44px] justify-center max-sm:w-full">
-            Spara ändringar
+          <Button
+            type="submit"
+            disabled={pending}
+            className="min-h-[44px] justify-center disabled:opacity-50 max-sm:w-full"
+          >
+            {pending ? 'Sparar…' : 'Spara ändringar'}
           </Button>
         </div>
       </form>
+      {!pending && state.message && (
+        <p
+          role={state.saved ? 'status' : 'alert'}
+          className={`mt-4 rounded-md border p-3 text-sm ${
+            state.saved
+              ? 'border-green-300 bg-green-100 text-green-800'
+              : 'border-red-300 bg-red-100 text-red-800'
+          }`}
+        >
+          {state.message}
+        </p>
+      )}
     </>
   );
 }
