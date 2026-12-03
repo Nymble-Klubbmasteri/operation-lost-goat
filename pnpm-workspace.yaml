@@ -1,0 +1,4 @@
+ignoreScripts: true
+
+overrides:
+  'sucrase>glob': ^15.0.0
