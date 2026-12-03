@@ -2,7 +2,7 @@
 import { createOrUpdateTimeReport } from '@/app/lib/actions';
 import { TimeReport } from '@/app/lib/definitions';
 import { BookOpenIcon, CheckIcon, ClockIcon } from '@heroicons/react/24/outline';
-import { useFormState } from 'react-dom';
+import { useActionState } from 'react';
 
 export default function Form({
   event_id,
@@ -19,7 +19,7 @@ export default function Form({
     event_id,
     user_id,
   );
-  const [_, dispatch] = useFormState(createOrUpdateTimeReportWithIds, null);
+  const [_, dispatch] = useActionState(createOrUpdateTimeReportWithIds, null);
 
   return (
     <div className="rounded-md bg-surface-light p-6 text-text-light dark:bg-surface-dark dark:text-text-dark">

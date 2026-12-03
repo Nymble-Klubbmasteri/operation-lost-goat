@@ -11,13 +11,13 @@ import {
 } from '@heroicons/react/24/outline';
 import { Button } from '@/app/ui/button';
 import { updateProfile } from '@/app/lib/actions';
-import { useFormState } from 'react-dom';
+import { useActionState } from 'react';
 import ProfileImagePicker from './image-picker';
 
 export default function EditProfileForm({ user }: { user: UserForm }) {
   const initialState = { message: '', errors: {} };
   const updateUserWithId = updateProfile.bind(null, user.id);
-  const [state, dispatch] = useFormState(updateUserWithId, initialState);
+  const [state, dispatch] = useActionState(updateUserWithId, initialState);
 
   return (
     <>
@@ -27,7 +27,7 @@ export default function EditProfileForm({ user }: { user: UserForm }) {
         </div>
       )}
       <form action={dispatch}>
-        <div className="rounded-md bg-surface-light p-4 dark:bg-surface-dark md:p-6">
+        <div className="rounded-md bg-surface-light p-4 md:p-6 dark:bg-surface-dark">
           {/* User Name */}
           <div className="mb-4">
             <label htmlFor="name" className="mb-2 block text-sm font-medium">

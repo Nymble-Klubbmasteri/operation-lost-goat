@@ -64,7 +64,7 @@ export default function CropDialog({
         event.preventDefault();
         cancel();
       }}
-      className="max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-xl bg-white p-4 text-gray-900 shadow-xl backdrop:bg-black/80 dark:bg-gray-800 dark:text-gray-100 sm:p-6"
+      className="max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-xl bg-white p-4 text-gray-900 shadow-xl backdrop:bg-black/80 sm:p-6 dark:bg-gray-800 dark:text-gray-100"
     >
       <h2 id={`${id}-title`} className="text-lg font-medium">
         Beskär {label.toLowerCase()} profilbild

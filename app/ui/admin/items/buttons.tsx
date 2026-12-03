@@ -2,7 +2,7 @@
 import { PlusIcon, TrashIcon } from '@heroicons/react/24/outline';
 import Link from 'next/link';
 import { deleteItem } from '@/app/lib/actions';
-import { useFormState } from 'react-dom';
+import { useActionState } from 'react';
 
 export function CreateItem() {
   return (
@@ -25,7 +25,7 @@ export function DeleteItem({ id }: { id: number }) {
     }
   };
 
-  const [_, dispatch] = useFormState(deleteItemWithID, null);
+  const [_, dispatch] = useActionState(deleteItemWithID, null);
 
   return (
     <form action={dispatch}>

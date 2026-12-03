@@ -12,13 +12,13 @@ export default async function Page() {
 
   return (
     <main className="flex min-h-screen flex-col p-6">
-      <div className="flex h-20 shrink-0 items-end rounded-lg bg-blue-500 p-4 dark:bg-blue-900 md:h-52">
+      <div className="flex h-20 shrink-0 items-end rounded-lg bg-blue-500 p-4 md:h-52 dark:bg-blue-900">
         <NKMLogo />
       </div>
       <div className="mt-4 flex grow flex-col gap-4 md:flex-row">
-        <div className="flex flex-col justify-center gap-6 rounded-lg bg-surface-light px-6 py-10 dark:bg-surface-dark md:w-2/5 md:px-20">
+        <div className="flex flex-col justify-center gap-6 rounded-lg bg-surface-light px-6 py-10 md:w-2/5 md:px-20 dark:bg-surface-dark">
           <p
-            className={`${lusitana.className} text-xl text-text-light dark:text-text-dark md:text-3xl md:leading-normal`}
+            className={`${lusitana.className} text-xl text-text-light md:text-3xl md:leading-normal dark:text-text-dark`}
           >
             <strong>Välkommen till NKMs nya hemsida</strong>
           </p>
@@ -41,7 +41,7 @@ export default async function Page() {
           <div className="flex flex-col gap-4 sm:flex-row">
             <Link
               href="/login"
-              className="flex items-center gap-5 self-start rounded-lg bg-blue-500 px-6 py-3 text-sm font-medium text-white transition-colors hover:bg-blue-400 dark:bg-blue-600 dark:hover:bg-blue-500 md:text-base"
+              className="flex items-center gap-5 self-start rounded-lg bg-blue-500 px-6 py-3 text-sm font-medium text-white transition-colors hover:bg-blue-400 md:text-base dark:bg-blue-600 dark:hover:bg-blue-500"
             >
               <span>Logga in</span> <ArrowRightIcon className="w-5 md:w-6" />
             </Link>

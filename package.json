@@ -13,38 +13,42 @@
     "format:check": "oxfmt --check .",
     "typecheck": "tsc --noEmit --incremental false",
     "test": "node --test tests/*.test.cjs",
-    "check": "npm run lint && npm run format:check && npm run typecheck && npm test"
+    "check": "npm run lint && npm run format:check && npm run typecheck && npm test",
+    "test:smoke": "node --test tests/smoke/production.test.cjs"
   },
   "dependencies": {
-    "@google-cloud/storage": "^7.16.0",
+    "@google-cloud/storage": "^9.0.0",
     "@heroicons/react": "^2.0.18",
-    "@tailwindcss/forms": "^0.5.7",
-    "@types/node": "20.5.7",
-    "@vercel/postgres": "^0.5.1",
-    "autoprefixer": "10.4.15",
-    "bcrypt": "^5.1.1",
+    "@vercel/postgres": "^0.10.0",
+    "autoprefixer": "^10.7.1",
+    "bcrypt": "^6.0.0",
     "clsx": "^2.0.0",
-    "gaxios": "^6.7.1",
-    "next": "^14.0.2",
-    "next-auth": "^5.0.0-beta.5",
-    "postcss": "8.4.31",
-    "react": "18.2.0",
-    "react-dom": "18.2.0",
+    "next": "^16.5.0",
+    "next-auth": "5.0.0-beta.32",
+    "postcss": "^8.5.34",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "react-easy-crop": "6.2.5",
-    "react-hot-toast": "^2.5.2",
-    "sharp": "^0.34.1",
-    "tailwindcss": "3.3.3",
-    "typescript": "5.2.2",
-    "use-debounce": "^10.0.0",
-    "zod": "^3.22.2"
+    "react-hot-toast": "^2.6.1",
+    "sharp": "^0.35.6",
+    "tailwindcss": "^3.4.19",
+    "typescript": "~5.9.3",
+    "use-debounce": "^10.1.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/bcrypt": "^5.0.1",
-    "@types/react": "18.2.21",
-    "@types/react-dom": "18.2.14",
-    "dotenv": "^16.3.1",
-    "oxfmt": "0.80.0",
-    "oxlint": "1.95.0"
+    "@types/bcrypt": "^6.0.0",
+    "@types/node": "^24",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "dotenv": "^17.0.0",
+    "oxfmt": "0.81.0",
+    "oxlint": "1.96.0"
+  },
+  "overrides": {
+    "sucrase": {
+      "glob": "^15.0.0"
+    }
   },
   "engines": {
     "node": "24.x"

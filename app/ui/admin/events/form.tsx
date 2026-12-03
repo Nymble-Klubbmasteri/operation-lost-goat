@@ -15,7 +15,7 @@ import {
 import Link from 'next/link';
 import { Button } from '@/app/ui/button';
 import { createEvent, updateEvent } from '@/app/lib/actions';
-import { useFormState } from 'react-dom';
+import { useActionState } from 'react';
 import { AdminRemoveUserFromEvent } from '@/app/lib/actions';
 import {
   formatDateToLocal,
@@ -28,12 +28,12 @@ import { useState } from 'react';
 export default function Form({ event, users }: { event: EventForm | null; users: UserField[] }) {
   const initialState = { message: '', errors: {} };
   const createOrUpdateEvent = event ? updateEvent.bind(null, event.id) : createEvent;
-  const [_, dispatch] = useFormState(createOrUpdateEvent, initialState);
+  const [_, dispatch] = useActionState(createOrUpdateEvent, initialState);
   const [type, setType] = useState(event ? event.type : null);
 
   return (
     <form action={dispatch}>
-      <div className="rounded-md bg-surface-light p-4 dark:bg-surface-dark md:p-6">
+      <div className="rounded-md bg-surface-light p-4 md:p-6 dark:bg-surface-dark">
         {/* Event Name */}
         <div className="mb-4">
           <label htmlFor="name" className="mb-2 block text-sm font-medium">

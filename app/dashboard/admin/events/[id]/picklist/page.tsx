@@ -45,7 +45,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
           },
         ]}
       />
-      <div className="rounded-md bg-surface-light p-4 dark:bg-surface-dark md:p-6">
+      <div className="rounded-md bg-surface-light p-4 md:p-6 dark:bg-surface-dark">
         <CreateForm event_id={id} items={items} picklist={picklist} />
         <FormTable event_id={id} picklist={picklist} />
       </div>

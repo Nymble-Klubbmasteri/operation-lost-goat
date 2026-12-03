@@ -10,7 +10,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
   }
 
   return (
-    <div className="flex min-h-[100dvh] min-w-0 flex-col bg-background-light text-text-light dark:bg-background-dark dark:text-text-dark md:h-screen md:min-h-0 md:flex-row md:overflow-hidden">
+    <div className="flex min-h-[100dvh] min-w-0 flex-col bg-background-light text-text-light md:h-screen md:min-h-0 md:flex-row md:overflow-hidden dark:bg-background-dark dark:text-text-dark">
       <div className="w-full flex-none md:w-64">
         <SideNav role={session.user.role} admin={session.user.admin} />
       </div>

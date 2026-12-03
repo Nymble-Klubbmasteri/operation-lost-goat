@@ -99,7 +99,7 @@ export function UsersTableSkeleton() {
   return (
     <div className="mt-6 flow-root">
       <div className="inline-block min-w-full align-middle">
-        <div className="rounded-lg bg-surface-light p-2 dark:bg-surface-dark md:pt-0">
+        <div className="rounded-lg bg-surface-light p-2 md:pt-0 dark:bg-surface-dark">
           <div className="md:hidden">
             <UsersMobileSkeleton />
             <UsersMobileSkeleton />
@@ -193,7 +193,7 @@ export function EventsTableSkeleton() {
   return (
     <div className="mt-6 flow-root">
       <div className="inline-block min-w-full align-middle">
-        <div className="rounded-lg bg-surface-light p-2 dark:bg-surface-dark md:pt-0">
+        <div className="rounded-lg bg-surface-light p-2 md:pt-0 dark:bg-surface-dark">
           <div className="md:hidden">
             <EventsMobileSkeleton />
             <EventsMobileSkeleton />
@@ -281,7 +281,7 @@ export function BalanceTableSkeleton() {
   return (
     <div className="mt-6 flow-root">
       <div className="inline-block min-w-full align-middle">
-        <div className="rounded-lg bg-surface-light p-2 dark:bg-surface-dark md:pt-0">
+        <div className="rounded-lg bg-surface-light p-2 md:pt-0 dark:bg-surface-dark">
           <div className="md:hidden">
             <BalanceMobileSkeleton />
             <BalanceMobileSkeleton />
@@ -357,7 +357,7 @@ export function ItemsTableSkeleton() {
   return (
     <div className="mt-6 flow-root">
       <div className="inline-block min-w-full align-middle">
-        <div className="rounded-lg bg-surface-light p-2 dark:bg-surface-dark md:pt-0">
+        <div className="rounded-lg bg-surface-light p-2 md:pt-0 dark:bg-surface-dark">
           <table className="min-w-full text-white">
             <thead className="rounded-lg text-left text-sm font-normal">
               <tr>

@@ -11,7 +11,7 @@ export default async function FormTable({
   return (
     <div className="flow-root">
       <div className="inline-block min-w-full">
-        <div className="rounded-lg bg-surface-light p-2 dark:bg-surface-dark md:pt-0">
+        <div className="rounded-lg bg-surface-light p-2 md:pt-0 dark:bg-surface-dark">
           {picklist?.map((item) => (
             <UpdateRowForm
               key={`form-${item.item_id}`}

@@ -2,7 +2,7 @@
 import { ClipboardIcon, PencilIcon, PlusIcon, TrashIcon } from '@heroicons/react/24/outline';
 import Link from 'next/link';
 import { deleteEvent } from '@/app/lib/actions';
-import { useFormState } from 'react-dom';
+import { useActionState } from 'react';
 
 export function CreateEvent() {
   return (
@@ -36,7 +36,7 @@ export function DeleteEvent({ id }: { id: string }) {
     }
   };
 
-  const [_, dispatch] = useFormState(deleteEventWithID, null);
+  const [_, dispatch] = useActionState(deleteEventWithID, null);
 
   return (
     <form action={dispatch}>
