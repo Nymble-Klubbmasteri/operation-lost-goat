@@ -147,9 +147,12 @@ function profileSave({ failUpload = false } = {}) {
     zod: require('zod'),
     'next/cache': { revalidatePath: (path) => revalidated.push(path) },
     'next/navigation': {},
-    '@/auth': {},
+    '@/auth': { auth: async () => ({ user: { id: 'fixture-user' }, sessionVersion: 0 }) },
     'next-auth': {},
     bcrypt: {},
+    './event-visibility': {},
+    './data': {},
+    './utils': {},
     './gcs': {
       getGCSClient: () => ({
         bucket: () => ({
@@ -188,7 +191,11 @@ function profileSave({ failUpload = false } = {}) {
   })) {
     form.set(field, value);
   }
-  const update = () => exports.updateProfile('fixture-user', {}, form);
+  // The pending session refresh PR reads the user ID from auth instead of the form binding.
+  const update = () =>
+    exports.updateProfile.length === 2
+      ? exports.updateProfile({}, form)
+      : exports.updateProfile('fixture-user', {}, form);
   return { form, update, uploads, writes, revalidated };
 }
 

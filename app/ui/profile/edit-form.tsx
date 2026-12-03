@@ -11,14 +11,7 @@ import {
 } from '@heroicons/react/24/outline';
 import { Button } from '@/app/ui/button';
 import { updateProfile } from '@/app/lib/actions';
-import {
-  startTransition,
-  useActionState,
-  useEffect,
-  useRef,
-  useState,
-  type FormEvent,
-} from 'react';
+import { useActionState, useEffect, useRef, useState, useTransition, type FormEvent } from 'react';
 import ProfileImagePicker, { type PhotoSelection } from './image-picker';
 
 type PhotoField = 'image_nice' | 'image_chaotic';
@@ -26,10 +19,9 @@ type PhotoField = 'image_nice' | 'image_chaotic';
 export default function EditProfileForm({ user }: { user: UserForm }) {
   const initialState = { message: '', errors: {} };
   const updateUserWithId = updateProfile.bind(null, user.id);
-  const [state, dispatch, pending] = useActionState<
-    Awaited<ReturnType<typeof updateProfile>>,
-    FormData
-  >(updateUserWithId, initialState);
+  const [state, dispatch] = useActionState(updateUserWithId, initialState);
+
+  const [pending, startSaving] = useTransition();
   const [photos, setPhotos] = useState<Partial<Record<PhotoField, PhotoSelection>>>({});
   const passwordInput = useRef<HTMLInputElement>(null);
 
@@ -47,7 +39,7 @@ export default function EditProfileForm({ user }: { user: UserForm }) {
     for (const [field, selection] of Object.entries(photos)) {
       if (selection) formData.set(field, selection.file);
     }
-    startTransition(() => dispatch(formData));
+    startSaving(() => dispatch(formData));
   }
 
   return (

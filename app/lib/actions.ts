@@ -1,5 +1,6 @@
 'use server';
 
+import { randomUUID } from 'node:crypto';
 import { sql } from '@vercel/postgres';
 import { z } from 'zod';
 import { revalidatePath } from 'next/cache';
@@ -10,7 +11,6 @@ import bcrypt from 'bcrypt';
 import { getGCSClient } from './gcs';
 import sharp from 'sharp';
 import { Streck, User } from './definitions';
-import { randomUUID } from 'node:crypto';
 
 const bucketName = process.env.GCS_BUCKET_NAME!;
 const storage = getGCSClient().bucket(bucketName);
@@ -30,7 +30,11 @@ async function uploadToGCS(file: File, filename: string): Promise<string> {
   return `https://storage.googleapis.com/${bucketName}/${filename}`;
 }
 
-async function uploadProfileImage(entry: FormDataEntryValue | null, kind: string, id: string) {
+async function uploadProfileImage(
+  entry: FormDataEntryValue | null,
+  kind: 'nice' | 'chaotic',
+  id: string,
+) {
   if (!(entry instanceof File) || entry.size === 0) return null;
 
   // A new object URL bypasses cached copies and keeps the previous photo available until saved.
@@ -52,6 +56,7 @@ export type UserState = {
     food_pref?: string[];
   };
   message?: string | null;
+  saved?: true;
 };
 
 export type EventState = {
@@ -545,7 +550,7 @@ export async function updateProfile(id: string, prevState: UserState, formData: 
     console.error('Validated fields error:', z.flattenError(validatedFields.error).fieldErrors);
     return {
       errors: z.flattenError(validatedFields.error).fieldErrors,
-      message: 'Missing Fields. Failed to update user.',
+      message: 'Kontrollera profiluppgifterna och försök igen.',
     };
   }
 
