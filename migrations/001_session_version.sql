@@ -1,5 +1,7 @@
 -- migrate:up
 
+SET LOCAL lock_timeout = '5s';
+
 ALTER TABLE users ADD COLUMN IF NOT EXISTS session_version integer NOT NULL DEFAULT 0;
 
 CREATE OR REPLACE FUNCTION bump_session_version_on_password_change()

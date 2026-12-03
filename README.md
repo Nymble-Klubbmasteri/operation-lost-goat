@@ -28,9 +28,10 @@ pnpm db:status --exit-code
 ```
 
 Run pending migrations before deploying code that depends on them. Migration `001` can run
-while the previous release is serving traffic. For a fresh development database, seed the
-base tables first. Keep migration `001` applied during an application rollback to preserve
-session revocation history.
+while the previous release is serving traffic. If a table lock blocks the schema change for
+five seconds, the migration rolls back and can be retried. For a fresh development database, seed the base
+tables first. Keep migration `001` applied during an application rollback to preserve session
+revocation history.
 
 dbmate applies the SQL in `migrations/` in version order and records applied versions in the
 target database’s `schema_migrations` table. Leave applied files in place and add a new
