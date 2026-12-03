@@ -2,8 +2,18 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import Image from 'next/image';
-import CropDialog from './crop-dialog';
+import dynamic from 'next/dynamic';
 import { ArrowsPointingOutIcon, ArrowUpTrayIcon, XMarkIcon } from '@heroicons/react/24/outline';
+
+const CropDialog = dynamic(() => import('./crop-dialog'), {
+  ssr: false,
+  loading: () => <output className="mt-2 block text-xs">Laddar bildverktyg…</output>,
+});
+
+function preloadCropDialog() {
+  // A speculative preload may fail offline; opening the editor can retry the import.
+  void import('./crop-dialog').catch(() => {});
+}
 
 export default function ProfileImagePicker({
   name,
@@ -66,6 +76,7 @@ export default function ProfileImagePicker({
         accept="image/*"
         className="peer sr-only"
         aria-describedby={`${id}-status`}
+        onFocus={preloadCropDialog}
         onChange={(event) => {
           const file = event.target.files?.[0];
           event.target.value = '';
@@ -82,6 +93,7 @@ export default function ProfileImagePicker({
       <input ref={upload} name={name} type="file" hidden />
       <label
         htmlFor={id}
+        onPointerDown={preloadCropDialog}
         className="mt-3 flex min-h-[44px] cursor-pointer items-center justify-center gap-1 rounded-lg border border-gray-300 px-1 py-2 text-sm font-medium transition-colors hover:bg-gray-100 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-blue-500 dark:border-gray-600 dark:hover:bg-gray-700 sm:gap-2 sm:px-2"
       >
         <ArrowUpTrayIcon className="h-4 w-4 shrink-0" />
