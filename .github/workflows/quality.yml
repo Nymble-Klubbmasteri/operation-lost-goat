@@ -37,3 +37,5 @@ jobs:
         run: npm run typecheck
       - name: Run tests
         run: npm test
+      - name: Smoke test production build
+        run: npm run test:smoke
