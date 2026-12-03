@@ -6,12 +6,12 @@ const source = ts.transpileModule(readFileSync('app/lib/streck-actions.ts', 'utf
   compilerOptions: { module: ts.ModuleKind.CommonJS },
 }).outputText;
 
-module.exports = function loadStreckAction(auth, sql) {
+module.exports = function loadStreckAction(getSessionIdentity, sql) {
   const exports = {};
   vm.runInNewContext(source, {
     exports,
     require(name) {
-      if (name === '@/auth') return { auth };
+      if (name === '@/auth') return { getSessionIdentity };
       if (name === '@vercel/postgres') return { sql };
       throw new Error(`Unexpected import: ${name}`);
     },

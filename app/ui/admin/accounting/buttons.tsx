@@ -5,18 +5,13 @@ import { removeStreck, updateBalance } from '@/app/lib/actions'; // adjust path 
 import { MinusIcon, PencilIcon, PlusIcon } from '@heroicons/react/24/outline';
 import toast from 'react-hot-toast';
 
-export function AdjustBalanceButton({ userId, adminId }: { userId: string; adminId: string }) {
+export function AdjustBalanceButton({ userId }: { userId: string }) {
   const [open, setOpen] = useState(false);
   const [amount, setAmount] = useState('');
 
   async function handleUpdate() {
-    if (!adminId) {
-      toast.error('Ingen admin session hittades!'); // prettier error
-      return;
-    }
-
     try {
-      const promise = updateBalance(userId, adminId, amount);
+      const promise = updateBalance(userId, amount);
 
       toast.promise(promise, {
         loading: 'Uppdaterar saldo...',

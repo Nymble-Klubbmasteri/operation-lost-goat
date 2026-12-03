@@ -1,10 +1,10 @@
 'use server';
 
 import { sql } from '@vercel/postgres';
-import { auth } from '@/auth';
+import { getSessionIdentity } from '@/auth';
 
 export async function strecka(requestedAmount: number, purchaseId: string) {
-  const session = await auth();
+  const session = await getSessionIdentity();
   const userId = session?.user?.id;
   if (!userId) throw new Error('You must sign in to purchase streck');
   if (

@@ -42,7 +42,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
           },
         ]}
       />
-      <Form user={user[0]} admin_id={session.user.id} />
+      <Form user={user[0]} />
     </main>
   );
 }

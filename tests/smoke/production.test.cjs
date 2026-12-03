@@ -1,5 +1,7 @@
 const assert = require('node:assert/strict');
 const { spawn, spawnSync } = require('node:child_process');
+const { mkdtempSync, rmSync, writeFileSync } = require('node:fs');
+const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { test } = require('node:test');
 
@@ -35,13 +37,13 @@ function actionForm(html, marker) {
   return fields;
 }
 
-async function startServer(t) {
+async function startServer(t, serverEnv) {
   const server = spawn(
     process.execPath,
     [next, 'start', '--hostname', '127.0.0.1', '--port', '0'],
     {
       cwd: root,
-      env,
+      env: serverEnv,
       stdio: ['ignore', 'pipe', 'pipe'],
     },
   );
@@ -70,18 +72,25 @@ async function startServer(t) {
 }
 
 test(
-  'production build supports sign-in, profile changes, image optimization and sign-out',
+  'production build refreshes session permissions and supports account flows',
   { timeout: 120_000 },
   async (t) => {
+    const permissionsDir = mkdtempSync(join(tmpdir(), 'nkm-smoke-'));
+    t.after(() => rmSync(permissionsDir, { recursive: true, force: true }));
+    const permissionsPath = join(permissionsDir, 'permissions.json');
+    const setPermissions = (permissions) =>
+      writeFileSync(permissionsPath, JSON.stringify(permissions));
+    setPermissions({ role: 'Qnekt', admin: 'No' });
+    const serverEnv = { ...env, SMOKE_PERMISSIONS_PATH: permissionsPath };
     const build = spawnSync(process.execPath, [next, 'build'], {
       cwd: root,
-      env,
+      env: serverEnv,
       encoding: 'utf8',
       timeout: 90_000,
     });
     assert.ifError(build.error);
     assert.equal(build.status, 0, build.stdout + build.stderr);
-    const server = await startServer(t);
+    const server = await startServer(t, serverEnv);
     let session = '';
     async function request(path, body) {
       const headers = { origin: server.origin };
@@ -106,6 +115,7 @@ test(
     const anonymous = await request('/dashboard');
     assert.equal(anonymous.status, 307);
     assert.equal(new URL(anonymous.headers.get('location'), server.origin).pathname, '/login');
+    assert.equal((await request('/api/session/permissions')).status, 401);
 
     const login = await request('/login');
     assert.equal(login.status, 200);
@@ -124,7 +134,56 @@ test(
     assert.equal(dashboard.status, 200);
     const dashboardHtml = await dashboard.text();
     assert.match(dashboardHtml, /Strecka/);
-    assert.equal((await request('/api/admin/export')).status, 404);
+    assert.doesNotMatch(dashboardHtml, /Administrera Event|Kod till Flipper/);
+    const exportRoute = '/api/admin/export?date_from=2026-01-01&date_to=2026-01-02';
+    assert.equal((await request(exportRoute)).status, 404);
+
+    setPermissions({ role: 'Marskalk', admin: 'Yes' });
+    const granted = await request('/api/session/permissions');
+    assert.equal(granted.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await granted.json(), { role: 'Marskalk', admin: 'Yes' });
+    const grantedDashboard = await (await request('/dashboard')).text();
+    assert.match(grantedDashboard, /Administrera Event/);
+    assert.match(grantedDashboard, /Kod till Flipper/);
+    const exported = await request(exportRoute);
+    assert.equal(exported.status, 200);
+    assert.deepEqual(await exported.json(), []);
+    const createUserPage = await request('/dashboard/admin/users/create');
+    const staleCreateUserForm = actionForm(await createUserPage.text(), 'name="admin"');
+
+    setPermissions({ role: 'Qnekt', admin: 'No' });
+    const revoked = await request('/api/session/permissions');
+    assert.deepEqual(await revoked.json(), { role: 'Qnekt', admin: 'No' });
+    assert.doesNotMatch(
+      await (await request('/dashboard')).text(),
+      /Administrera Event|Kod till Flipper/,
+    );
+    assert.equal((await request(exportRoute)).status, 404);
+    const staleAdminSubmission = await request(
+      '/dashboard/admin/users/create',
+      staleCreateUserForm,
+    );
+    assert.equal(staleAdminSubmission.status, 303);
+    assert.equal(
+      new URL(staleAdminSubmission.headers.get('location'), server.origin).pathname,
+      '/dashboard',
+    );
+
+    // Existing cookies can still contain the original admin and role claims.
+    const signedInSession = session;
+    const { encode } = await import('next-auth/jwt');
+    const legacyToken = await encode({
+      token: { id: '00000000-0000-4000-8000-000000000001', role: 'Marskalk', admin: 'Yes' },
+      secret: serverEnv.AUTH_SECRET,
+      salt: 'authjs.session-token',
+    });
+    session = `authjs.session-token=${legacyToken}`;
+    assert.deepEqual(await (await request('/api/session/permissions')).json(), {
+      role: 'Qnekt',
+      admin: 'No',
+    });
+    assert.equal((await request(exportRoute)).status, 404);
+    session = signedInSession;
 
     const profile = await request('/dashboard/profile');
     assert.equal(profile.status, 200);

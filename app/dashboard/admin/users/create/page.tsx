@@ -31,7 +31,7 @@ export default async function Page() {
           },
         ]}
       />
-      <Form user={null} admin_id="" />
+      <Form user={null} />
     </main>
   );
 }

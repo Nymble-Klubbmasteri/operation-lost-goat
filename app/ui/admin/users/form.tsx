@@ -14,9 +14,9 @@ import { Button } from '@/app/ui/button';
 import { createUser, updateUser } from '@/app/lib/actions';
 import { useActionState } from 'react';
 
-export default function Form({ user, admin_id }: { user: UserForm | null; admin_id: string }) {
+export default function Form({ user }: { user: UserForm | null }) {
   const initialState = { message: '', errors: {} };
-  const updateUserWithId = user ? updateUser.bind(null, user.id, admin_id) : createUser;
+  const updateUserWithId = user ? updateUser.bind(null, user.id) : createUser;
   const [state, dispatch] = useActionState(updateUserWithId, initialState);
 
   return (

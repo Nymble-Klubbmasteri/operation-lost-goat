@@ -4,15 +4,22 @@ import { sql } from '@vercel/postgres';
 import { z } from 'zod';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { signIn } from '@/auth';
+import { auth, getSessionIdentity, signIn } from '@/auth';
 import { AuthError } from 'next-auth';
 import bcrypt from 'bcrypt';
 import { getGCSClient } from './gcs';
 import sharp from 'sharp';
 import { Streck, User } from './definitions';
+import { canViewEvent } from './event-visibility';
 
 const bucketName = process.env.GCS_BUCKET_NAME!;
 const storage = getGCSClient().bucket(bucketName);
+
+async function requireAdmin() {
+  const session = await auth();
+  if (session?.user.admin !== 'Yes') redirect('/dashboard');
+  return session.user.id;
+}
 
 async function uploadToGCS(file: File, filename: string): Promise<string> {
   const buffer = Buffer.from(await file.arrayBuffer());
@@ -125,6 +132,7 @@ const CreateUser = UserFormSchema.omit({
   food_pref: true,
 });
 export async function createUser(prevState: UserState, formData: FormData) {
+  await requireAdmin();
   const validatedFields = CreateUser.safeParse({
     name: formData.get('name'),
     email: formData.get('email'),
@@ -167,6 +175,7 @@ export async function createUser(prevState: UserState, formData: FormData) {
 
 const CreateEvent = EventFormSchema.omit({ id: true, workers: true, reserves: true });
 export async function createEvent(prevState: EventState, formData: FormData) {
+  await requireAdmin();
   const validatedFields = CreateEvent.safeParse({
     name: formData.get('name'),
     date: formData.get('date'),
@@ -269,6 +278,7 @@ export async function createOrUpdateTimeReport(
 }
 
 export async function createOrUpdateItem(id: number | null, _: any, formData: FormData) {
+  await requireAdmin();
   const validatedFields = ItemFormSchema.safeParse({
     name: formData.get('name'),
     price: formData.get('price'),
@@ -314,6 +324,7 @@ export async function createOrUpdateItem(id: number | null, _: any, formData: Fo
 }
 
 export async function createPicklistItem(event_id: string, _: any, formData: FormData) {
+  await requireAdmin();
   const validatedFields = PicklistItemFormSchema.safeParse({
     item_id: formData.get('item_id'),
     count: formData.get('count'),
@@ -349,6 +360,7 @@ export async function updatePicklistItem(
   _: any,
   formData: FormData,
 ) {
+  await requireAdmin();
   const validatedFields = PicklistItemFormSchema.omit({ item_id: true }).safeParse({
     count: formData.get('count'),
   });
@@ -380,12 +392,8 @@ export async function updatePicklistItem(
 }
 
 const UpdateUser = UserFormSchema.omit({ id: true, likes: true, dislikes: true });
-export async function updateUser(
-  id: string,
-  admin_id: string,
-  prevState: UserState,
-  formData: FormData,
-) {
+export async function updateUser(id: string, prevState: UserState, formData: FormData) {
+  const admin_id = await requireAdmin();
   const validatedFields = UpdateUser.safeParse({
     name: formData.get('name'),
     email: formData.get('email'),
@@ -622,6 +630,7 @@ export async function updateProfile(id: string, prevState: UserState, formData: 
 
 const UpdateEvent = EventFormSchema.omit({ id: true, workers: true, reserves: true });
 export async function updateEvent(id: string, prevState: EventState, formData: FormData) {
+  await requireAdmin();
   const validatedFields = UpdateEvent.safeParse({
     name: formData.get('name'),
     date: formData.get('date'),
@@ -687,6 +696,7 @@ export async function updateEvent(id: string, prevState: EventState, formData: F
 }
 
 export async function deleteUser(id: string) {
+  await requireAdmin();
   try {
     await sql`DELETE FROM time_reports WHERE user_id = ${id}`;
     await sql`DELETE FROM users WHERE id = ${id}`;
@@ -699,6 +709,7 @@ export async function deleteUser(id: string) {
 }
 
 export async function deleteEvent(id: string) {
+  await requireAdmin();
   try {
     await sql`DELETE FROM picklist_items WHERE event_id = ${id}`;
     await sql`DELETE FROM time_reports WHERE event_id = ${id}`;
@@ -712,6 +723,7 @@ export async function deleteEvent(id: string) {
 }
 
 export async function deleteItem(id: number) {
+  await requireAdmin();
   try {
     await sql`DELETE FROM items WHERE id = ${id}`;
     revalidatePath('/dasboard/admin/items');
@@ -723,6 +735,7 @@ export async function deleteItem(id: number) {
 }
 
 export async function deletePicklistItem(event_id: string, item_id: number) {
+  await requireAdmin();
   try {
     await sql`DELETE FROM picklist_items WHERE event_id = ${event_id} AND item_id = ${item_id}`;
     revalidatePath(`/dasboard/admin/events/${event_id}/picklist`);
@@ -746,26 +759,16 @@ export async function authenticate(prevState: string | undefined, formData: Form
 }
 
 export async function AddUserToEvent(event_id: string, user_id: string) {
-  var max_workers = -1;
-  var num_workers = -1;
-  try {
-    let res = await sql`
-      SELECT 
-        id,
-        workers,
-        sought_workers
-      FROM events
-      WHERE id = ${event_id};
-    `;
+  const session = await auth();
+  if (!session || session.user.id !== user_id) redirect('/dashboard/events');
+  const { rows } = await sql<{ type: number; workers: string[]; sought_workers: number }>`
+    SELECT type, workers, sought_workers FROM events WHERE id = ${event_id}
+  `;
+  const event = rows[0];
+  if (!event || !canViewEvent(session.user.role, event.type)) redirect('/dashboard/events');
 
-    max_workers = res.rows[0].sought_workers;
-    num_workers = res.rows[0].workers.length;
-  } catch (error) {
-    console.error('Error adding user to event, error fetching event:', error);
-    throw new Error('Failed adding user to event');
-  }
   try {
-    if (num_workers >= max_workers) {
+    if (event.workers.length >= event.sought_workers) {
       await sql`
         UPDATE events
         SET reserves = 
@@ -796,6 +799,8 @@ export async function AddUserToEvent(event_id: string, user_id: string) {
 }
 
 export async function RemoveUserFromEvent(event_id: string, user_id: string) {
+  const session = await getSessionIdentity();
+  if (!session?.user?.id || session.user.id !== user_id) redirect('/dashboard/events');
   try {
     // Step 1: Fetch current workers and reserves
     const result = await sql<{
@@ -835,6 +840,7 @@ export async function RemoveUserFromEvent(event_id: string, user_id: string) {
 }
 
 export async function AdminRemoveUserFromEvent(event_id: string, user_id: string) {
+  await requireAdmin();
   try {
     // Step 1: Fetch current workers and reserves
     const result = await sql<{
@@ -875,6 +881,7 @@ export async function AdminRemoveUserFromEvent(event_id: string, user_id: string
 }
 
 export async function updateSetting(key: string, value: string) {
+  await requireAdmin();
   await sql`
     UPDATE settings
     SET value = ${value}
@@ -885,6 +892,7 @@ export async function updateSetting(key: string, value: string) {
 }
 
 export async function resetStrecklistaPermanent() {
+  await requireAdmin();
   //scaaaaarrryyyyy
   try {
     await sql`DROP TABLE IF EXISTS streck`;
@@ -922,7 +930,8 @@ export async function resetStrecklistaPermanent() {
   }
 }
 
-export async function updateBalance(user_id: string, admin_id: string, diff: string) {
+export async function updateBalance(user_id: string, diff: string) {
+  const admin_id = await requireAdmin();
   try {
     let res = await sql`
       SELECT
@@ -964,6 +973,7 @@ export async function updateBalance(user_id: string, admin_id: string, diff: str
 }
 
 export async function removeStreck(streck_id: string, user_id: string) {
+  await requireAdmin();
   try {
     let streck = await sql<Streck>`
     SELECT *

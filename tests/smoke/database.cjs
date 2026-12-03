@@ -1,5 +1,6 @@
 // The production build uses the real Neon client. Reply only to this fixture's HTTP queries.
 const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
 
 const member = {
   id: '00000000-0000-4000-8000-000000000001',
@@ -7,7 +8,7 @@ const member = {
   email: 'fixture@example.test',
   // Precomputed bcrypt hash for the fictional password fixture-passphrase.
   password: '$2b$04$lvgKJ2V7gcTn6dFZZnkTue/hvQLKnlBAqNZm/8GGOgDP0gAVYaWoK',
-  role: 'Marskalk',
+  role: 'Qnekt',
   admin: 'No',
   balance: '100',
   nickname: 'Fixture',
@@ -22,7 +23,14 @@ const member = {
 
 function queryRows(query, params) {
   if (/FROM users WHERE email/i.test(query)) return params[0] === member.email ? [member] : [];
+  if (/^SELECT role, admin FROM users WHERE id/i.test(query)) {
+    const permissions = JSON.parse(readFileSync(process.env.SMOKE_PERMISSIONS_PATH, 'utf8'));
+    return params[0] === member.id && permissions ? [permissions] : [];
+  }
   if (/FROM users\s+WHERE users.id/i.test(query)) return params[0] === member.id ? [member] : [];
+  if (/^SELECT id, name FROM users\s*$/i.test(query)) {
+    return [{ id: member.id, name: member.name }];
+  }
   if (/FROM\s+settings/i.test(query)) return [{ value: '0700000000' }];
   if (/users.balance/i.test(query)) return [{ balance: member.balance }];
   if (/average_streck_per_day/i.test(query)) return [{ average_streck_per_day: '0' }];
@@ -42,7 +50,7 @@ globalThis.fetch = async (input, init) => {
   if (url.hostname !== 'api.example.test') return fetch(input, init);
   assert.equal(new Headers(init.headers).get('neon-connection-string'), process.env.POSTGRES_URL);
   const { query, params } = JSON.parse(init.body);
-  const rows = queryRows(query.replace(/\s+/g, ' '), params);
+  const rows = queryRows(query.replace(/\s+/g, ' ').trim(), params);
   const columns = Object.keys(rows[0] ?? {});
   return Response.json({
     command: /^UPDATE/i.test(query.trim()) ? 'UPDATE' : 'SELECT',

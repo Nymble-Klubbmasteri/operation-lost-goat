@@ -5,29 +5,7 @@ import { z } from 'zod';
 import { sql } from '@vercel/postgres';
 import { type User } from '@/app/lib/definitions';
 import bcrypt from 'bcrypt';
-import { DefaultSession } from 'next-auth';
-import DefaultUser from 'next-auth';
-import { JWT } from 'next-auth/jwt';
-
-declare module 'next-auth' {
-  interface User {
-    id?: string;
-    role: string;
-    admin: string;
-  }
-
-  interface Session {
-    user: User & DefaultSession['user'];
-  }
-}
-
-declare module 'next-auth/jwt' {
-  interface JWT {
-    id: string;
-    role: string;
-    admin: string;
-  }
-}
+import { cache } from 'react';
 
 async function getUser(email: string): Promise<User | undefined> {
   try {
@@ -42,7 +20,11 @@ async function getUser(email: string): Promise<User | undefined> {
   }
 }
 
-export const { auth, signIn, signOut } = NextAuth({
+const {
+  auth: readSession,
+  signIn,
+  signOut,
+} = NextAuth({
   ...authConfig,
   providers: [
     Credentials({
@@ -76,36 +58,30 @@ export const { auth, signIn, signOut } = NextAuth({
     }),
   ],
   callbacks: {
-    async jwt({ token, user }) {
-      if (user) {
-        if (user.id) {
-          token.id = user.id; // Ensure the token gets the user ID
-        }
-        // console.log("jwt user:", user);
-        // console.log("jwt token before id:", token);
-        // console.log("jwt token after id:", token);
-        token.role = user.role;
-        token.admin = user.admin;
-      }
-      // console.log("JWT Token:", token); // Debugging
-      return token;
-    },
     async session({ session, token }) {
-      // console.log("token:", token);
-      if (token.id) {
-        session.user.id = token.id as string; // Explicitly cast token.id to string
-      }
-      if (token.role) {
-        // console.log("token role:", token.role);
-        session.user.role = token.role as string;
-      }
-      if (token.admin) {
-        // console.log("token admin:", token.admin);
-        session.user.admin = token.admin as string;
-      }
-      // console.log("session user:", session.user);
-      // console.log("JWT Session:", session);
+      const id = typeof token.id === 'string' ? token.id : token.sub;
+      if (id) session.user.id = id;
       return session;
     },
   },
+});
+
+export { signIn, signOut };
+
+// For operations that check permissions in their own database statement, such as Strecka.
+export const getSessionIdentity = cache(readSession);
+
+// React shares this result within a render. Each new server request reads current permissions.
+export const auth = cache(async () => {
+  const session = await getSessionIdentity();
+  if (!session?.user?.id) return null;
+  const { id } = session.user;
+
+  const { rows } = await sql<Pick<User, 'role' | 'admin'>>`
+    SELECT role, admin FROM users WHERE id = ${id}
+  `;
+  const permissions = rows[0];
+  if (!permissions) return null;
+
+  return { ...session, user: { ...session.user, id, ...permissions } };
 });
