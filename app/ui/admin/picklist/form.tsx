@@ -7,7 +7,7 @@ import {
   PlusIcon,
 } from '@heroicons/react/24/outline';
 import { createPicklistItem, updatePicklistItem } from '@/app/lib/actions';
-import { useFormState } from 'react-dom';
+import { useActionState } from 'react';
 import { PicklistItem } from '@/app/lib/definitions';
 import { itemTypeToString, item_types } from '@/app/lib/utils';
 import { useState } from 'react';
@@ -23,7 +23,7 @@ export function CreateForm({
   picklist: PicklistItem[];
 }) {
   const initialState = { message: '', errors: {} };
-  const [_, dispatch] = useFormState(createPicklistItem.bind(null, event_id), initialState);
+  const [_, dispatch] = useActionState(createPicklistItem.bind(null, event_id), initialState);
   const [item_type, changeItemType] = useState<number | null>(null);
 
   return (
@@ -92,7 +92,7 @@ export function UpdateRowForm({ event_id, item_id }: { event_id: string; item_id
   const initialState = { message: '', errors: {} };
 
   const updateItemWithId = updatePicklistItem.bind(null, event_id, item_id);
-  const [_, dispatch] = useFormState(updateItemWithId, initialState);
+  const [_, dispatch] = useActionState(updateItemWithId, initialState);
   return <form action={dispatch} id={item_id.toString()}></form>;
 }
 

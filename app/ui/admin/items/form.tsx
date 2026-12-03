@@ -8,7 +8,7 @@ import {
   AdjustmentsHorizontalIcon,
 } from '@heroicons/react/24/outline';
 import { createOrUpdateItem } from '@/app/lib/actions';
-import { useFormState } from 'react-dom';
+import { useActionState } from 'react';
 import { itemTypeToString, item_types } from '@/app/lib/utils';
 import { Item } from '@/app/lib/definitions';
 import { DeleteItem } from '@/app/ui/admin/items/buttons';
@@ -16,7 +16,7 @@ import { useState } from 'react';
 
 export function CreateForm() {
   const initialState = { message: '', errors: {} };
-  const [_, dispatch] = useFormState(createOrUpdateItem.bind(null, null), initialState);
+  const [_, dispatch] = useActionState(createOrUpdateItem.bind(null, null), initialState);
 
   return (
     <form action={dispatch} className="flex flex-row items-center justify-between gap-2">
@@ -86,7 +86,7 @@ export function UpdateRowForm({ id }: { id: number }) {
   const initialState = { message: '', errors: {} };
 
   const updateItemWithId = createOrUpdateItem.bind(null, id);
-  const [_, dispatch] = useFormState(updateItemWithId, initialState);
+  const [_, dispatch] = useActionState(updateItemWithId, initialState);
   return <form action={dispatch} id={id.toString()}></form>;
 }
 

@@ -69,8 +69,8 @@ const UserFormSchema = z.object({
   name: z.string(),
   email: z.string(),
   balance: z.coerce.number({
-    required_error: 'balance is required',
-    invalid_type_error: 'balance must be a number',
+    error: (issue) =>
+      issue.input === undefined ? 'balance is required' : 'balance must be a number',
   }),
   password: z.string(),
   role: z.string(),
@@ -138,9 +138,9 @@ export async function createUser(prevState: UserState, formData: FormData) {
   });
 
   if (!validatedFields.success) {
-    console.error('Errors:', validatedFields.error.flatten().fieldErrors);
+    console.error('Errors:', z.flattenError(validatedFields.error).fieldErrors);
     return {
-      errors: validatedFields.error.flatten().fieldErrors,
+      errors: z.flattenError(validatedFields.error).fieldErrors,
       message: 'Missing Fields. Failed to Create Invoice',
     };
   }
@@ -184,9 +184,9 @@ export async function createEvent(prevState: EventState, formData: FormData) {
   });
 
   if (!validatedFields.success) {
-    console.error('Errors:', validatedFields.error.flatten().fieldErrors);
+    console.error('Errors:', z.flattenError(validatedFields.error).fieldErrors);
     return {
-      errors: validatedFields.error.flatten().fieldErrors,
+      errors: z.flattenError(validatedFields.error).fieldErrors,
       message: 'Missing Fields. Failed to Create Invoice',
     };
   }
@@ -237,9 +237,9 @@ export async function createOrUpdateTimeReport(
   });
 
   if (!validatedFields.success) {
-    console.error('Errors:', validatedFields.error.flatten().fieldErrors);
+    console.error('Errors:', z.flattenError(validatedFields.error).fieldErrors);
     return {
-      errors: validatedFields.error.flatten().fieldErrors,
+      errors: z.flattenError(validatedFields.error).fieldErrors,
       message: 'Missing Fields. Failed to update time report',
     };
   }
@@ -278,9 +278,9 @@ export async function createOrUpdateItem(id: number | null, _: any, formData: Fo
   });
 
   if (!validatedFields.success) {
-    console.error('Errors:', validatedFields.error.flatten().fieldErrors);
+    console.error('Errors:', z.flattenError(validatedFields.error).fieldErrors);
     return {
-      errors: validatedFields.error.flatten().fieldErrors,
+      errors: z.flattenError(validatedFields.error).fieldErrors,
       message: 'Missing Fields. Failed to update Item',
     };
   }
@@ -321,9 +321,9 @@ export async function createPicklistItem(event_id: string, _: any, formData: For
   });
 
   if (!validatedFields.success) {
-    console.error('Errors:', validatedFields.error.flatten().fieldErrors);
+    console.error('Errors:', z.flattenError(validatedFields.error).fieldErrors);
     return {
-      errors: validatedFields.error.flatten().fieldErrors,
+      errors: z.flattenError(validatedFields.error).fieldErrors,
       message: 'Missing Fields. Failed to create picklist item',
     };
   }
@@ -355,9 +355,9 @@ export async function updatePicklistItem(
   });
 
   if (!validatedFields.success) {
-    console.error('Errors:', validatedFields.error.flatten().fieldErrors);
+    console.error('Errors:', z.flattenError(validatedFields.error).fieldErrors);
     return {
-      errors: validatedFields.error.flatten().fieldErrors,
+      errors: z.flattenError(validatedFields.error).fieldErrors,
       message: 'Missing Fields. Failed to update picklist item',
     };
   }
@@ -401,10 +401,10 @@ export async function updateUser(
   });
 
   if (!validatedFields.success) {
-    console.error('Errors:', validatedFields.error.flatten().fieldErrors);
+    console.error('Errors:', z.flattenError(validatedFields.error).fieldErrors);
     console.error('Balance type: ', typeof formData.get('balance'));
     return {
-      errors: validatedFields.error.flatten().fieldErrors,
+      errors: z.flattenError(validatedFields.error).fieldErrors,
       message: 'Missing Fields. Failed to update user.',
     };
   }
@@ -535,9 +535,9 @@ export async function updateProfile(id: string, prevState: UserState, formData: 
   });
 
   if (!validatedFields.success) {
-    console.error('Validated fields error:', validatedFields.error.flatten().fieldErrors);
+    console.error('Validated fields error:', z.flattenError(validatedFields.error).fieldErrors);
     return {
-      errors: validatedFields.error.flatten().fieldErrors,
+      errors: z.flattenError(validatedFields.error).fieldErrors,
       message: 'Missing Fields. Failed to update user.',
     };
   }
@@ -639,9 +639,9 @@ export async function updateEvent(id: string, prevState: EventState, formData: F
   });
 
   if (!validatedFields.success) {
-    console.error('Errors:', validatedFields.error.flatten().fieldErrors);
+    console.error('Errors:', z.flattenError(validatedFields.error).fieldErrors);
     return {
-      errors: validatedFields.error.flatten().fieldErrors,
+      errors: z.flattenError(validatedFields.error).fieldErrors,
       message: 'Missing Fields. Failed to update event.',
     };
   }

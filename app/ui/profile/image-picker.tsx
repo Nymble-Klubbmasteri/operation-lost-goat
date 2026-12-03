@@ -94,7 +94,7 @@ export default function ProfileImagePicker({
       <label
         htmlFor={id}
         onPointerDown={preloadCropDialog}
-        className="mt-3 flex min-h-[44px] cursor-pointer items-center justify-center gap-1 rounded-lg border border-gray-300 px-1 py-2 text-sm font-medium transition-colors hover:bg-gray-100 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-blue-500 dark:border-gray-600 dark:hover:bg-gray-700 sm:gap-2 sm:px-2"
+        className="mt-3 flex min-h-[44px] cursor-pointer items-center justify-center gap-1 rounded-lg border border-gray-300 px-1 py-2 text-sm font-medium transition-colors hover:bg-gray-100 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-blue-500 sm:gap-2 sm:px-2 dark:border-gray-600 dark:hover:bg-gray-700"
       >
         <ArrowUpTrayIcon className="h-4 w-4 shrink-0" />
         Ändra bild

@@ -2,7 +2,7 @@
 import { PencilIcon, PlusIcon, TrashIcon } from '@heroicons/react/24/outline';
 import Link from 'next/link';
 import { deleteUser } from '@/app/lib/actions';
-import { useFormState } from 'react-dom';
+import { useActionState } from 'react';
 
 export function CreateUser() {
   return (
@@ -28,7 +28,7 @@ export function UpdateUser({ id }: { id: string }) {
 
 export function DeleteUser({ id }: { id: string }) {
   const deleteUserWithID = deleteUser.bind(null, id);
-  const [_, dispatch] = useFormState(deleteUserWithID, null);
+  const [_, dispatch] = useActionState(deleteUserWithID, null);
   return (
     <form action={dispatch}>
       <button className="flex items-center justify-center rounded-md border border-gray-300 bg-white p-2 text-gray-900 hover:bg-gray-100 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:hover:bg-gray-700">

@@ -24,7 +24,7 @@ export default async function UsersTable({
   return (
     <div className="mt-6 flow-root">
       <div className="inline-block min-w-full align-middle">
-        <div className="rounded-lg bg-surface-light p-2 dark:bg-surface-dark md:pt-0">
+        <div className="rounded-lg bg-surface-light p-2 md:pt-0 dark:bg-surface-dark">
           <div className="md:hidden">
             {users?.map((user) => (
               <div
@@ -47,7 +47,7 @@ export default async function UsersTable({
               </div>
             ))}
           </div>
-          <table className="hidden min-w-full text-gray-900 dark:text-gray-100 md:table">
+          <table className="hidden min-w-full text-gray-900 md:table dark:text-gray-100">
             <thead className="rounded-lg text-left text-sm font-normal">
               <tr>
                 <th scope="col" className="px-4 py-5 font-medium sm:pl-6">

@@ -12,7 +12,7 @@ export default async function TopListByYear() {
     <div className="min-w-0">
       <div className="mb-4 flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
         <h2 className="text-center text-xl font-bold sm:text-left">High Score {current_year}</h2>
-        <p className="text-center text-sm font-medium text-gray-600 dark:text-gray-300 sm:text-left">
+        <p className="text-center text-sm font-medium text-gray-600 sm:text-left dark:text-gray-300">
           Totalt:{' '}
           <span className="font-bold text-text-light dark:text-text-dark">
             {tot_streck.streck_count} streck
@@ -21,25 +21,25 @@ export default async function TopListByYear() {
       </div>
 
       <div className="w-full min-w-0">
-        <table className="w-full table-fixed rounded-lg border border-gray-300 bg-surface-light text-sm shadow-md dark:border-gray-600 dark:bg-surface-dark sm:text-base">
+        <table className="w-full table-fixed rounded-lg border border-gray-300 bg-surface-light text-sm shadow-md sm:text-base dark:border-gray-600 dark:bg-surface-dark">
           <thead className="bg-surface-light dark:bg-surface-dark">
             <tr className="border-b border-gray-400 dark:border-gray-500">
               <th
                 scope="col"
-                className="w-2/3 px-3 py-3 text-left text-xs font-medium uppercase tracking-wider text-text-light dark:text-text-dark sm:w-1/2 sm:px-6"
+                className="w-2/3 px-3 py-3 text-left text-xs font-medium uppercase tracking-wider text-text-light sm:w-1/2 sm:px-6 dark:text-text-dark"
               >
                 Namn
               </th>
               <th
                 scope="col"
-                className="w-1/3 px-3 py-3 text-right text-xs font-medium uppercase tracking-wider text-text-light dark:text-text-dark sm:w-1/4 sm:px-6"
+                className="w-1/3 px-3 py-3 text-right text-xs font-medium uppercase tracking-wider text-text-light sm:w-1/4 sm:px-6 dark:text-text-dark"
               >
                 <span className="sm:hidden">Streck</span>
                 <span className="hidden sm:inline">Antal Streck</span>
               </th>
               <th
                 scope="col"
-                className="hidden px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-text-light dark:text-text-dark sm:table-cell sm:w-1/4"
+                className="hidden px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-text-light sm:table-cell sm:w-1/4 dark:text-text-dark"
               >
                 Roll
               </th>
@@ -54,7 +54,7 @@ export default async function TopListByYear() {
                 >
                   <td className="break-words px-3 py-4 sm:px-6">
                     <span className="block">{user.nickname}</span>
-                    <span className="mt-1 block text-xs text-gray-600 dark:text-gray-300 sm:hidden">
+                    <span className="mt-1 block text-xs text-gray-600 sm:hidden dark:text-gray-300">
                       {user.role}
                     </span>
                   </td>
@@ -66,7 +66,7 @@ export default async function TopListByYear() {
               <tr>
                 <td
                   colSpan={3}
-                  className="px-3 py-4 text-center text-text-light dark:text-text-dark sm:px-6"
+                  className="px-3 py-4 text-center text-text-light sm:px-6 dark:text-text-dark"
                 >
                   Inga streck registrerade ännu.
                 </td>

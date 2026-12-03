@@ -12,16 +12,16 @@ import {
 import Link from 'next/link';
 import { Button } from '@/app/ui/button';
 import { createUser, updateUser } from '@/app/lib/actions';
-import { useFormState } from 'react-dom';
+import { useActionState } from 'react';
 
 export default function Form({ user, admin_id }: { user: UserForm | null; admin_id: string }) {
   const initialState = { message: '', errors: {} };
   const updateUserWithId = user ? updateUser.bind(null, user.id, admin_id) : createUser;
-  const [state, dispatch] = useFormState(updateUserWithId, initialState);
+  const [state, dispatch] = useActionState(updateUserWithId, initialState);
 
   return (
     <form action={dispatch}>
-      <div className="rounded-md bg-surface-light p-4 dark:bg-surface-dark md:p-6">
+      <div className="rounded-md bg-surface-light p-4 md:p-6 dark:bg-surface-dark">
         {/* User Name */}
         <div className="mb-4">
           <label htmlFor="name" className="mb-2 block text-sm font-medium">
