@@ -47,6 +47,19 @@ test('a valid same-day date range retains the existing JSON export', async () =>
   assert.deepEqual(await response.json(), events);
 });
 
+test('a tab opened before deployment can still export with its old default date', async () => {
+  const response = await exportRequest(
+    admin,
+    async (from, to) => {
+      assert.equal(from, '2026-12-03');
+      assert.equal(to, '2026-12-04');
+      return [];
+    },
+    { date_from: 'Thu Dec 03 2026', date_to: '2026-12-04' },
+  );
+  assert.equal(response.status, 200);
+});
+
 test('missing, malformed, impossible and reversed dates fail before reading the database', async () => {
   for (const query of [
     { date_from: '2026-02-01' },
