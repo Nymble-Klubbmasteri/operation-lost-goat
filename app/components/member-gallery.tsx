@@ -1,12 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { DisplayUser } from '@/app/lib/definitions';
 import Image from 'next/image';
 import placeholder_image from '@/public/users/tjacknollan_2.jpg';
 
-function MemberCard({ member }: { member: DisplayUser }) {
+function MemberCard({ member, preload }: { member: DisplayUser; preload: boolean }) {
   const [flipped, setFlipped] = useState(false);
+  const [niceReady, setNiceReady] = useState(false);
   const [alternate, setAlternate] = useState({ requested: false, ready: false, error: false });
   const showAlternate = flipped && alternate.ready;
   const loading = flipped && !alternate.ready;
@@ -26,27 +27,30 @@ function MemberCard({ member }: { member: DisplayUser }) {
       >
         <Image
           src={member.image_nice_url || placeholder_image}
+          onLoad={() => setNiceReady(true)}
+          onError={() => setNiceReady(true)}
           alt={member.name}
           fill
           sizes="(max-width: 640px) 100vw, (max-width: 768px) 50vw, (max-width: 1024px) 33vw, 25vw"
           className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-300 ${showAlternate ? 'opacity-0' : 'opacity-100'}`}
         />
-        {alternate.requested && (
+        {!alternate.error && (alternate.requested || (preload && niceReady)) && (
           <Image
             src={member.image_chaotic_url || placeholder_image}
             alt={`${member.name} (alternate)`}
             fill
             loading="eager"
+            fetchPriority={alternate.requested ? 'auto' : 'low'}
             sizes="(max-width: 640px) 100vw, (max-width: 768px) 50vw, (max-width: 1024px) 33vw, 25vw"
             className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-300 ${showAlternate ? 'opacity-100' : 'opacity-0'}`}
             onLoad={() => setAlternate((value) => ({ ...value, ready: true }))}
             onError={() => {
               setFlipped(false);
-              setAlternate({ requested: false, ready: false, error: true });
+              setAlternate((value) => ({ ...value, ready: false, error: true }));
             }}
           />
         )}
-        {(loading || alternate.error) && (
+        {(loading || (alternate.error && alternate.requested)) && (
           <output className="absolute inset-x-2 bottom-2 rounded-md bg-black/70 p-2 text-xs text-white">
             {alternate.error
               ? 'Bilden kunde inte laddas. Tryck för att försöka igen.'
@@ -79,6 +83,29 @@ function MemberCard({ member }: { member: DisplayUser }) {
 }
 
 export default function MemberGallery({ members }: { members: DisplayUser[] }) {
+  const [preload, setPreload] = useState(false);
+
+  useEffect(() => {
+    let idle: number | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const start = () => {
+      // Let the initial page and visible photos finish before warming the other side.
+      if ('requestIdleCallback' in window) {
+        idle = window.requestIdleCallback(() => setPreload(true), { timeout: 2000 });
+      } else {
+        timer = setTimeout(() => setPreload(true), 0);
+      }
+    };
+    if (document.readyState === 'complete') start();
+    else window.addEventListener('load', start, { once: true });
+
+    return () => {
+      window.removeEventListener('load', start);
+      if (idle !== undefined) window.cancelIdleCallback(idle);
+      if (timer !== undefined) clearTimeout(timer);
+    };
+  }, []);
+
   if (members.length === 0) {
     return <p className="py-8 text-center">Inga medlemmar att visa.</p>;
   }
@@ -89,7 +116,7 @@ export default function MemberGallery({ members }: { members: DisplayUser[] }) {
   return (
     <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
       {sortedMembers.map((member) => (
-        <MemberCard key={member.name} member={member} />
+        <MemberCard key={member.name} member={member} preload={preload} />
       ))}
     </div>
   );
