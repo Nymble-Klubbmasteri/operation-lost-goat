@@ -1,0 +1,88 @@
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { test } = require('node:test');
+const vm = require('node:vm');
+const ts = require('typescript');
+
+const source = ts.transpileModule(readFileSync('app/api/admin/export/route.ts', 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText;
+
+// The session refresh PR replaces the legacy admin string with a boolean.
+const admin = { user: { role: 'Marskalk', admin: 'Yes', isAdmin: true } };
+const member = { user: { role: 'Marskalk', admin: 'No', isAdmin: false } };
+
+function exportRequest(session, fetchPaidEvents, query = {}) {
+  const exports = {};
+  vm.runInNewContext(source, {
+    exports,
+    Response,
+    require(name) {
+      if (name === 'effect') return require('effect');
+      if (name === '@/auth') return { auth: async () => session };
+      if (name === '@/app/lib/data') return { fetchPaidEventsForExport: fetchPaidEvents };
+      throw new Error(`Unexpected import: ${name}`);
+    },
+  });
+  return exports.GET({ nextUrl: { searchParams: new URLSearchParams(query) } });
+}
+
+test('paid event export checks admin access before validating or reading', async () => {
+  for (const session of [null, member]) {
+    const response = await exportRequest(session, assert.fail);
+    assert.equal(response.status, 404);
+  }
+});
+
+test('a valid same-day date range retains the existing JSON export', async () => {
+  const events = [{ id: 'fixture-event', workers: [] }];
+  const response = await exportRequest(
+    admin,
+    async (from, to) => {
+      assert.equal(from, '2024-02-29');
+      assert.equal(to, '2024-02-29');
+      return events;
+    },
+    { date_from: '2024-02-29', date_to: '2024-02-29' },
+  );
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), events);
+});
+
+test('a tab opened before deployment can still export with its old default date', async () => {
+  const response = await exportRequest(
+    admin,
+    async (from, to) => {
+      assert.equal(from, '2026-12-03');
+      assert.equal(to, '2026-12-04');
+      return [];
+    },
+    { date_from: 'Thu Dec 03 2026', date_to: '2026-12-04' },
+  );
+  assert.equal(response.status, 200);
+});
+
+test('missing, malformed, impossible and reversed dates fail before reading the database', async () => {
+  for (const query of [
+    { date_from: '2026-02-01' },
+    { date_from: '02/01/2026', date_to: '2026-03-01' },
+    { date_from: '2026-02-29', date_to: '2026-03-01' },
+    { date_from: '2026-03-02', date_to: '2026-03-01' },
+  ]) {
+    const response = await exportRequest(admin, assert.fail, query);
+    assert.equal(response.status, 400);
+    assert.deepEqual(await response.json(), { error: 'invalid_date_range' });
+  }
+});
+
+test('database failures return a generic export error', async () => {
+  const response = await exportRequest(
+    admin,
+    async () => {
+      throw new Error('Private fixture database details');
+    },
+    { date_from: '2026-02-01', date_to: '2026-03-01' },
+  );
+  assert.equal(response.status, 500);
+  assert.deepEqual(await response.json(), { error: 'export_failed' });
+});
