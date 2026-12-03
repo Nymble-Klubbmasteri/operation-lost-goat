@@ -4,8 +4,26 @@ const { test } = require('node:test');
 const vm = require('node:vm');
 const ts = require('typescript');
 
-function setup(members) {
+function setup(members, { readyState = 'complete', idleSupported = true } = {}) {
   const states = new Map();
+  const effectKeys = new Set();
+  const pendingEffects = [];
+  const cleanup = [];
+  const listeners = new Map();
+  const scheduled = new Map();
+  let nextId = 0;
+  const schedule = (callback) => {
+    const id = ++nextId;
+    scheduled.set(id, callback);
+    return id;
+  };
+  const window = {
+    addEventListener: (event, callback) => listeners.set(event, callback),
+    removeEventListener: (event) => listeners.delete(event),
+    ...(idleSupported
+      ? { requestIdleCallback: schedule, cancelIdleCallback: (id) => scheduled.delete(id) }
+      : {}),
+  };
   let current = 0;
   let cursor = 0;
   const exports = {};
@@ -15,9 +33,20 @@ function setup(members) {
     }).outputText,
     {
       exports,
+      window,
+      document: { readyState },
+      setTimeout: schedule,
+      clearTimeout: (id) => scheduled.delete(id),
       require(name) {
         if (name === 'react')
           return {
+            useEffect(callback) {
+              const key = `${current}:${cursor++}`;
+              if (!effectKeys.has(key)) {
+                effectKeys.add(key);
+                pendingEffects.push(callback);
+              }
+            },
             useState(initial) {
               const key = `${current}:${cursor++}`;
               if (!states.has(key)) states.set(key, initial);
@@ -35,14 +64,37 @@ function setup(members) {
       },
     },
   );
-  const gallery = () => exports.default({ members });
+  const gallery = () => {
+    current = 'gallery';
+    cursor = 0;
+    return exports.default({ members });
+  };
   function render(index = 0) {
+    const card = gallery().props.children[index];
     current = index;
     cursor = 0;
-    const card = gallery().props.children[index];
     return card.type(card.props);
   }
-  return { gallery, render };
+  return {
+    gallery,
+    render,
+    flushEffects() {
+      pendingEffects.splice(0).forEach((effect) => cleanup.push(effect()));
+    },
+    loadPage() {
+      listeners.get('load')?.();
+    },
+    runBackground() {
+      const callbacks = [...scheduled.values()];
+      scheduled.clear();
+      callbacks.forEach((callback) => callback());
+    },
+    unmount() {
+      cleanup.forEach((callback) => callback?.());
+    },
+    scheduled,
+    listeners,
+  };
 }
 function all(node, predicate) {
   if (!node || typeof node !== 'object') return [];
@@ -123,3 +175,60 @@ test('empty groups render normally and alphabetical groups do not mutate their i
   assert.equal(tree.props.children[0].props.member.name, 'A');
   assert.equal(members[0].name, 'Z');
 });
+
+test('background photos wait for page load, idle time and their first photo', () => {
+  const h = setup([fixture, { ...fixture, name: 'Annan medlem' }], { readyState: 'loading' });
+  images(h.render())[0].props.onLoad();
+  h.flushEffects();
+  assert.equal(h.scheduled.size, 0);
+  h.runBackground();
+  assert.equal(images(h.render()).length, 1);
+  h.loadPage();
+  assert.equal(images(h.render()).length, 1);
+  h.runBackground();
+  const background = h.render();
+  assert.equal(images(background).length, 2);
+  assert.equal(images(background)[1].props.fetchPriority, 'low');
+  assert.equal(button(background).props['aria-pressed'], false);
+  assert.equal(button(background).props['aria-busy'], false);
+  assert.equal(images(h.render(1)).length, 1);
+  images(h.render(1))[0].props.onLoad();
+  assert.equal(images(h.render(1)).length, 2);
+  images(background)[1].props.onLoad();
+  button(h.render()).props.onClick();
+  assert.equal(button(h.render()).props['aria-busy'], false);
+  assert.match(images(h.render())[1].props.className, /opacity-100/);
+});
+
+test('a tap before preloading requests the alternate immediately at normal priority', () => {
+  const h = setup([fixture], { readyState: 'loading' });
+  button(h.render()).props.onClick();
+  assert.equal(images(h.render()).length, 2);
+  assert.equal(images(h.render())[1].props.fetchPriority, 'auto');
+});
+
+test('idle fallback works after client navigation and failed preloads retry on tap', () => {
+  const h = setup([fixture], { idleSupported: false });
+  images(h.render())[0].props.onLoad();
+  h.flushEffects();
+  assert.equal(images(h.render()).length, 1);
+  h.runBackground();
+  images(h.render())[1].props.onError();
+  assert.equal(images(h.render()).length, 1);
+  assert.equal(all(h.render(), (node) => node.type === 'output').length, 0);
+  button(h.render()).props.onClick();
+  assert.equal(images(h.render()).length, 2);
+  images(h.render())[1].props.onLoad();
+  assert.match(images(h.render())[1].props.className, /opacity-100/);
+});
+
+for (const options of [{ readyState: 'loading' }, {}, { idleSupported: false }]) {
+  test(`unmount cancels pending background work: ${JSON.stringify(options)}`, () => {
+    const h = setup([fixture], options);
+    h.render();
+    h.flushEffects();
+    h.unmount();
+    assert.equal(h.listeners.size, 0);
+    assert.equal(h.scheduled.size, 0);
+  });
+}
