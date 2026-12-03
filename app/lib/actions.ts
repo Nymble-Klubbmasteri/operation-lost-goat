@@ -9,7 +9,6 @@ import { AuthError } from 'next-auth';
 import bcrypt from 'bcrypt';
 import { getGCSClient } from './gcs';
 import sharp from 'sharp';
-import { getStreckPrice } from './data';
 import { Streck, User } from './definitions';
 
 const bucketName = process.env.GCS_BUCKET_NAME!;
@@ -743,52 +742,6 @@ export async function authenticate(prevState: string | undefined, formData: Form
       return 'Invalid credentials.';
     }
     throw error;
-  }
-}
-
-export async function strecka(id: string, num_streck: number) {
-  try {
-    // 777 is the seven-pack code, not a request for 777 individual streck.
-    const isSevenPack = num_streck === 777;
-    if (isSevenPack) num_streck = 7;
-
-    const sp = await getStreckPrice();
-    let spv = 20;
-    if (sp?.value) {
-      spv = sp.value as unknown as number;
-    }
-
-    // Fetch the user's current balance
-    if (num_streck < 1) {
-      revalidatePath('/dashboard');
-    } else {
-      const result = await sql`SELECT balance FROM users WHERE id = ${id}`;
-      const balance = result.rows[0]?.balance ?? 0;
-
-      // Determine the deduction amount
-      let deduction = isSevenPack ? 100 : num_streck * spv;
-      if (!isSevenPack && balance < 0) {
-        deduction += num_streck * 5;
-      } else if (!isSevenPack && balance - deduction < -1 * spv) {
-        const new_num = (balance - (balance % spv)) / spv + 1;
-        deduction += 5 * (num_streck - new_num);
-      }
-
-      // Update the balance
-      await sql`
-      UPDATE users 
-      SET balance = balance - ${deduction} 
-      WHERE id = ${id}`;
-
-      await sql`
-          INSERT INTO streck (user_id, amount, num_streck)
-          VALUES (${id}, ${deduction}, ${num_streck})
-        `;
-      revalidatePath('/dasboard');
-    }
-  } catch (error) {
-    console.error('Strecka, error:', error);
-    throw new Error('Failed to update balance');
   }
 }
 
