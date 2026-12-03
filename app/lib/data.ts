@@ -776,27 +776,33 @@ export async function fetchUsersForDisplay() {
 export async function fetchMembersByRole(role: string) {
   noStore();
   try {
-    // This runs on the server side only
+    // These records are passed to a public client component. Never select private user fields.
     const result = await sql<DisplayUser>`
-      SELECT 
-        *
+      SELECT
+        name,
+        image_nice_url,
+        image_chaotic_url,
+        role,
+        likes,
+        dislikes,
+        nickname,
+        title,
+        priority
       FROM users
       WHERE role = ${role}
-      ORDER BY
-        priority ASC
+      ORDER BY priority ASC
     `;
 
-    // Convert the result to DisplayUser array
     return result.rows.map((row) => ({
-      // name: row.name,
-      // role: row.role,
-      // image_nice_url: row.image_nice_url,
-      // image_chaotic_url: row.image_chaotic_url,
-      // likes: row.likes,
-      // dislikes: row.dislikes,
-      // nickname: row.nickname,
-      // title: row.title
-      ...row,
+      name: row.name,
+      image_nice_url: row.image_nice_url,
+      image_chaotic_url: row.image_chaotic_url,
+      role: row.role,
+      likes: row.likes,
+      dislikes: row.dislikes,
+      nickname: row.nickname,
+      title: row.title,
+      priority: row.priority,
     }));
   } catch (error) {
     console.error('Database Error:', error);
