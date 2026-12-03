@@ -5,7 +5,7 @@ const vm = require('node:vm');
 const ts = require('typescript');
 
 // Exercise the real component handlers with deferred saves and a minimal hook host.
-function setup() {
+function setup(testPurchaseAction) {
   const slots = [];
   let cursor = 0;
   const calls = [];
@@ -54,7 +54,7 @@ function setup() {
   });
   function render() {
     cursor = 0;
-    return exports.Strecka({ role: 'Marskalk' });
+    return exports.Strecka({ role: 'Marskalk', testPurchaseAction });
   }
   function find(node, predicate) {
     if (!node || typeof node !== 'object') return;
@@ -141,4 +141,20 @@ test('clearing the amount stays editable and the plus control restores one strec
   assert.equal(h.calls[0].amount, 1);
   h.calls[0].confirm();
   await save;
+});
+
+test('test mode uses the sandbox action and shows a test receipt without refreshing the live dashboard', async () => {
+  const sandboxCalls = [];
+  const h = setup(async (amount, id) => {
+    sandboxCalls.push(amount);
+    return { id, test: { amount: 20, balance: 80, purchaseMs: 2 } };
+  });
+  await h.byType(h.render(), 'form').props.action({ get: () => '1' });
+  assert.deepEqual(sandboxCalls, [1]);
+  assert.equal(h.calls.length, 0);
+  assert.equal(h.refreshes.length, 0);
+  assert.match(
+    h.byType(h.render(), 'output').props.children,
+    /Test klart.*Testsaldo efter köp: 80 kr/,
+  );
 });
