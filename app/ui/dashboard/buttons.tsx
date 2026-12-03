@@ -1,26 +1,25 @@
 'use client';
-import { strecka } from '@/app/lib/actions';
+import { strecka } from '@/app/lib/streck-actions';
 import can from '@/app/icons/favicon-96x96.png';
 import Image from 'next/image';
+import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
 
-export function Strecka({ id, role }: { id: string; role: string }) {
+export function Strecka({ role }: { role: string }) {
+  const router = useRouter();
   const [showConfirmation, setShowConfirmation] = useState(false);
   const [amount, setAmount] = useState<number | ''>(1);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [confirmed, setConfirmed] = useState(false);
+  const [retry, setRetry] = useState(false);
   const submitting = useRef(false);
-  const userId = id;
-  const userRole = role;
-
-  if (!userId || !userRole) {
-    return <div>Session expired. Ladda om sidan för att fortsätta.</div>;
-  }
+  const pending = useRef<{ id: string; amount: number } | null>(null);
 
   const handleStrecka = async (formData: FormData) => {
     // Lock synchronously, before React renders the disabled controls.
     if (submitting.current) return;
-    const requestedAmount = Number(formData.get('amount'));
+    const requestedAmount = pending.current?.amount ?? Number(formData.get('amount'));
     if (!Number.isInteger(requestedAmount) || requestedAmount < 1 || requestedAmount > 1000) {
       setError('Ange ett heltal mellan 1 och 1000.');
       return;
@@ -30,17 +29,24 @@ export function Strecka({ id, role }: { id: string; role: string }) {
     setError(null);
 
     try {
-      await strecka(userId, requestedAmount);
+      const purchase = pending.current ?? { id: crypto.randomUUID(), amount: requestedAmount };
+      pending.current = purchase;
+      const receipt = await strecka(purchase.amount, purchase.id);
+      if (receipt.id !== purchase.id) throw new Error('Unexpected purchase receipt');
+      pending.current = null;
+      setRetry(false);
       setShowConfirmation(false);
       setAmount(1);
+      setConfirmed(true);
     } catch {
-      setError(
-        'Kunde inte spara streckningen. Ladda om sidan och kontrollera ditt saldo innan du försöker igen.',
-      );
+      setRetry(Boolean(pending.current));
+      setError('Kunde inte bekräfta köpet. Försök igen med samma köp.');
+      return;
     } finally {
       submitting.current = false;
       setIsSubmitting(false);
     }
+    router.refresh();
   };
 
   if (role === 'Killing' || role === 'Inaktiv' || role === 'Utesluten') {
@@ -50,12 +56,13 @@ export function Strecka({ id, role }: { id: string; role: string }) {
   const handleButtonClick = (e: React.MouseEvent) => {
     e.preventDefault();
     if (submitting.current) return;
-    setError(null);
+    setConfirmed(false);
+    if (!pending.current) setError(null);
     setShowConfirmation(true);
   };
 
-  const handleCancel = () => {
-    setAmount(1);
+  const closeConfirmation = () => {
+    if (!pending.current) setAmount(1);
     setShowConfirmation(false);
   };
 
@@ -88,6 +95,8 @@ export function Strecka({ id, role }: { id: string; role: string }) {
         />
       </button>
 
+      {confirmed && <output className="block text-center text-sm">Streckningen sparades.</output>}
+
       {/* Confirmation Modal with Form */}
       {showConfirmation && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 p-4">
@@ -115,6 +124,7 @@ export function Strecka({ id, role }: { id: string; role: string }) {
                   <button
                     type="button"
                     aria-label="Minska antal streck"
+                    disabled={retry}
                     onClick={() =>
                       setAmount((prev) => Math.max(1, Math.min(1000, Math.trunc(prev || 1) - 1)))
                     }
@@ -130,6 +140,7 @@ export function Strecka({ id, role }: { id: string; role: string }) {
                     max="1000"
                     step="1"
                     required
+                    readOnly={retry}
                     inputMode="numeric"
                     placeholder="1"
                     value={amount}
@@ -139,6 +150,7 @@ export function Strecka({ id, role }: { id: string; role: string }) {
                   <button
                     type="button"
                     aria-label="Öka antal streck"
+                    disabled={retry}
                     onClick={() =>
                       setAmount((prev) => Math.max(1, Math.min(1000, Math.trunc(prev || 0) + 1)))
                     }
@@ -158,16 +170,16 @@ export function Strecka({ id, role }: { id: string; role: string }) {
               <div className="flex justify-end space-x-3">
                 <button
                   type="button"
-                  onClick={handleCancel}
+                  onClick={closeConfirmation}
                   className="min-h-[44px] rounded-md border border-gray-300 px-4 py-2 text-text-light hover:bg-gray-100 dark:border-gray-600 dark:text-text-dark dark:hover:bg-gray-600"
                 >
-                  Avbryt
+                  {retry ? 'Stäng' : 'Avbryt'}
                 </button>
                 <button
                   type="submit"
                   className="min-h-[44px] rounded-md bg-blue-600 px-4 py-2 text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  {isSubmitting ? 'Sparar...' : 'Bekräfta'}
+                  {isSubmitting ? 'Sparar...' : retry ? 'Försök igen' : 'Bekräfta'}
                 </button>
               </div>
             </form>

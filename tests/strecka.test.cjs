@@ -9,6 +9,8 @@ function setup() {
   const slots = [];
   let cursor = 0;
   const calls = [];
+  const refreshes = [];
+  let purchaseNumber = 0;
   const react = {
     useState(initial) {
       const index = cursor++;
@@ -32,22 +34,27 @@ function setup() {
   }).outputText;
   vm.runInNewContext(source, {
     exports,
+    crypto: { randomUUID: () => `purchase-${++purchaseNumber}` },
     require(name) {
       if (name === 'react') return react;
       if (name === 'react/jsx-runtime') return require(name);
+      if (name === 'next/navigation')
+        return { useRouter: () => ({ refresh: () => refreshes.push(true) }) };
       if (name === 'next/image') return { default: 'img' };
       if (name.endsWith('.png')) return { default: '' };
-      if (name === '@/app/lib/actions')
+      if (name === '@/app/lib/streck-actions')
         return {
-          strecka: (id, amount) =>
-            new Promise((resolve, reject) => calls.push({ id, amount, resolve, reject })),
+          strecka: (amount, id) =>
+            new Promise((resolve, reject) =>
+              calls.push({ id, amount, confirm: () => resolve({ id }), reject }),
+            ),
         };
       throw new Error(`Unexpected import: ${name}`);
     },
   });
   function render() {
     cursor = 0;
-    return exports.Strecka({ id: 'test-user', role: 'Marskalk' });
+    return exports.Strecka({ role: 'Marskalk' });
   }
   function find(node, predicate) {
     if (!node || typeof node !== 'object') return;
@@ -59,7 +66,7 @@ function setup() {
   }
   const byType = (tree, type) => find(tree, (node) => node.type === type);
   byType(render(), 'button').props.onClick({ preventDefault() {} });
-  return { render, find, byType, calls };
+  return { render, find, byType, calls, refreshes };
 }
 
 test('rapid submissions save once, lock controls, and allow a later intentional streck', async () => {
@@ -77,19 +84,24 @@ test('rapid submissions save once, lock controls, and allow a later intentional 
   assert.ok(h.find(pending, (node) => node.props?.children === 'Sparar...'));
   await h.byType(pending, 'form').props.action(form);
   assert.equal(h.calls.length, 1);
-  h.calls[0].resolve();
+  assert.equal(h.byType(pending, 'output'), undefined);
+  assert.equal(h.refreshes.length, 0);
+  h.calls[0].confirm();
   await first;
+  assert.equal(h.byType(h.render(), 'output').props.children, 'Streckningen sparades.');
+  assert.equal(h.refreshes.length, 1);
   assert.equal(h.byType(h.render(), 'form'), undefined);
   const opener = h.byType(h.render(), 'button');
   assert.equal(opener.props.disabled, false);
   opener.props.onClick({ preventDefault() {} });
   const next = h.byType(h.render(), 'form').props.action(form);
   assert.equal(h.calls.length, 2);
-  h.calls[1].resolve();
+  assert.notEqual(h.calls[0].id, h.calls[1].id);
+  h.calls[1].confirm();
   await next;
 });
 
-test('failed saves show an error, preserve the amount, and release the lock', async () => {
+test('an uncertain result keeps the same amount and purchase ID for retry', async () => {
   const h = setup();
   h.byType(h.render(), 'input').props.onChange({ target: { value: '3' } });
   const first = h.byType(h.render(), 'form').props.action({ get: () => '3' });
@@ -99,9 +111,13 @@ test('failed saves show an error, preserve the amount, and release the lock', as
   assert.ok(h.find(failed, (node) => node.props?.role === 'alert'));
   assert.equal(h.byType(failed, 'input').props.value, 3);
   assert.equal(h.byType(failed, 'fieldset').props.disabled, false);
-  const retry = h.byType(failed, 'form').props.action({ get: () => '3' });
+  assert.equal(h.byType(failed, 'input').props.readOnly, true);
+  assert.equal(h.refreshes.length, 0);
+  const retry = h.byType(failed, 'form').props.action({ get: () => '4' });
   assert.equal(h.calls.length, 2);
-  h.calls[1].resolve();
+  assert.equal(h.calls[1].id, h.calls[0].id);
+  assert.equal(h.calls[1].amount, 3);
+  h.calls[1].confirm();
   await retry;
 });
 
@@ -123,6 +139,6 @@ test('clearing the amount stays editable and the plus control restores one strec
   assert.equal(h.byType(h.render(), 'input').props.value, 1);
   const save = h.byType(h.render(), 'form').props.action({ get: () => '1' });
   assert.equal(h.calls[0].amount, 1);
-  h.calls[0].resolve();
+  h.calls[0].confirm();
   await save;
 });

@@ -32,7 +32,7 @@ export default async function Page() {
       <div className="grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
         {/* Left column with Strecka and SaldoBox */}
         <div className="min-w-0 space-y-6">
-          <Strecka id={session.user.id} role={session.user.role} />
+          <Strecka role={session.user.role} />
 
           <Suspense fallback={<div>Laddar Saldo...</div>}>
             <SaldoBox id={session.user.id} role={session.user.role} />
