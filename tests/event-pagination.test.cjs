@@ -8,7 +8,11 @@ const ts = require('typescript');
 function load(path, dependencies = {}) {
   const exports = {};
   const compiled = ts.transpileModule(readFileSync(path, 'utf8'), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      jsx: ts.JsxEmit.ReactJSX,
+      target: ts.ScriptTarget.ES2022,
+    },
   }).outputText;
   vm.runInNewContext(compiled, {
     exports,
@@ -229,21 +233,17 @@ test('the existing 24-hour cutoff includes recent events but excludes older ones
   }
 });
 
-test('stale page URLs redirect with search and sorting preserved', async () => {
-  const page = load('app/dashboard/events/page.tsx', {
+function eventList(fetchVisibleEventsPage, session = { user: { id: 'user-1', role: 'Qnekt' } }) {
+  return load('app/dashboard/events/page.tsx', {
     'react/jsx-runtime': jsx,
     react: { Suspense: 'Suspense' },
+    effect: require('effect'),
     '@/app/ui/pagination': { default: 'Pagination' },
     '@/app/ui/search': { default: 'Search' },
     '@/app/ui/events/table': { default: 'Table' },
     '@/app/ui/skeletons': { EventsTableSkeleton: 'Skeleton' },
     '@/app/ui/breadcrumbs': { default: 'Breadcrumbs' },
-    '@/app/lib/data': {
-      fetchVisibleEventsPage: async (...args) => {
-        assert.deepEqual(args, ['Pub & fest', 27, 'Qnekt', 'name', 'DESC']);
-        return { events: [], currentPage: 2, totalPages: 2 };
-      },
-    },
+    '@/app/lib/data': { fetchVisibleEventsPage },
     'next/navigation': {
       notFound() {
         throw new Error('NOT_FOUND');
@@ -252,8 +252,15 @@ test('stale page URLs redirect with search and sorting preserved', async () => {
         throw new Error(url);
       },
     },
-    '@/auth': { auth: async () => ({ user: { id: 'user-1', role: 'Qnekt' } }) },
+    '@/auth': { auth: async () => session },
   }).default;
+}
+
+test('stale page URLs redirect with search and sorting preserved', async () => {
+  const page = eventList(async (...args) => {
+    assert.deepEqual(args, ['Pub & fest', 27, 'Qnekt', 'name', 'DESC']);
+    return { events: [], currentPage: 2, totalPages: 2 };
+  });
   await assert.rejects(
     page({
       searchParams: Promise.resolve({
@@ -273,4 +280,65 @@ test('stale page URLs redirect with search and sorting preserved', async () => {
       return true;
     },
   );
+});
+
+test('repeated URL parameters use their first value and the page redirects to one page value', async () => {
+  const { db, data, queries } = fixture();
+  const page = eventList(data.fetchVisibleEventsPage);
+  try {
+    await assert.rejects(
+      page({
+        searchParams: Promise.resolve({
+          query: ['public', 'Discarded'],
+          page: ['2', '1'],
+          sort: ['name', 'date'],
+          order: ['DESC', 'ASC'],
+        }),
+      }),
+      { message: '/dashboard/events?query=public&page=2&sort=name&order=DESC' },
+    );
+    assert.equal(queries[0].values[0], '%public%');
+    assert.match(queries[1].statement, /ORDER BY events.name DESC/);
+    assert.equal(queries[1].values.at(-1), 7);
+  } finally {
+    db.close();
+  }
+});
+
+test('invalid event URL fields fall back independently while keeping the search', async () => {
+  const page = eventList(async (...args) => {
+    assert.deepEqual(args, ['Pub', 1, 'Qnekt', 'date', 'DESC']);
+    return { events: [], currentPage: 1, totalPages: 2 };
+  });
+  for (const invalidPage of ['0', '1.5', 'Infinity', '9007199254740992']) {
+    await assert.rejects(
+      page({
+        searchParams: Promise.resolve({
+          query: 'Pub',
+          page: invalidPage,
+          sort: 'bad',
+          order: 'DESC',
+        }),
+      }),
+      { message: '/dashboard/events?query=Pub&page=1&sort=date&order=DESC' },
+    );
+  }
+});
+
+test('the event list rejects sessions without a role before querying', async () => {
+  const page = eventList(assert.fail, { user: { id: 'user-1' } });
+  await assert.rejects(page({}), /NOT_FOUND/);
+});
+
+test('the event list passes a typed read failure to the existing error boundary', async () => {
+  const cause = new Error('Failed to fetch events.');
+  const page = eventList(async (...args) => {
+    assert.deepEqual(args, ['', 1, 'Qnekt', 'date', 'ASC']);
+    throw cause;
+  });
+  await assert.rejects(page({}), (error) => {
+    assert.equal(error._tag, 'EventListReadError');
+    assert.equal(error.cause, cause);
+    return true;
+  });
 });

@@ -8,34 +8,49 @@ import { notFound, redirect } from 'next/navigation';
 import { Metadata } from 'next';
 import { auth } from '@/auth';
 import Breadcrumbs from '@/app/ui/breadcrumbs';
+import { Data, Effect, Option, Schema } from 'effect';
 
 export const metadata: Metadata = {
   title: 'Event',
 };
 
-export default async function Page({
-  searchParams,
-}: {
-  searchParams?: Promise<{
-    query?: string;
-    page?: string;
-    sort?: 'name' | 'date';
-    order?: 'DESC' | 'ASC';
-  }>;
-}) {
+type SearchParams = Partial<Record<'query' | 'page' | 'sort' | 'order', string | string[]>>;
+
+const decodePage = Schema.decodeUnknownOption(
+  Schema.NumberFromString.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(1)),
+);
+const decodeSort = Schema.decodeUnknownOption(Schema.Literals(['name', 'date']));
+const decodeOrder = Schema.decodeUnknownOption(Schema.Literals(['DESC', 'ASC']));
+
+class EventListReadError extends Data.TaggedError('EventListReadError')<{ cause: unknown }> {}
+
+function firstParam(value: string | string[] | undefined) {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+const loadEvents = Effect.fn('loadVisibleEvents')(function* (
+  params: SearchParams | undefined,
+  role: string,
+) {
+  // Match URLSearchParams.get(), which the search input uses for its initial value.
+  const query = firstParam(params?.query) ?? '';
+  const page = Option.getOrUndefined(decodePage(firstParam(params?.page))) ?? 1;
+  const sort = Option.getOrUndefined(decodeSort(firstParam(params?.sort))) ?? 'date';
+  const order = Option.getOrUndefined(decodeOrder(firstParam(params?.order))) ?? 'ASC';
+  const result = yield* Effect.tryPromise({
+    try: () => fetchVisibleEventsPage(query, page, role, sort, order),
+    catch: (cause) => new EventListReadError({ cause }),
+  });
+  return { ...result, query, sort, order };
+});
+
+export default async function Page({ searchParams }: { searchParams?: Promise<SearchParams> }) {
   const session = await auth();
   if (!session?.user?.id || !session.user.role) notFound();
 
   const sp = await searchParams;
-  const query = sp?.query || '';
-  const sort = sp?.sort === 'name' ? 'name' : 'date';
-  const order = sp?.order === 'DESC' ? 'DESC' : 'ASC'; // Default to ASC
-  const { events, currentPage, totalPages } = await fetchVisibleEventsPage(
-    query,
-    Number(sp?.page ?? 1),
-    session.user.role,
-    sort,
-    order,
+  const { events, currentPage, totalPages, query, sort, order } = await Effect.runPromise(
+    loadEvents(sp, session.user.role),
   );
 
   // Old bookmarks may refer to pages removed by the corrected visibility count.
