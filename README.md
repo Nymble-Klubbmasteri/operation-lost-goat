@@ -14,6 +14,14 @@ pnpm dev
 
 Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
 
+On an existing database, apply the session version migration before deploying the auth update.
+The migration can run while the previous app release is serving traffic. Apply it after seeding
+for a fresh database.
+
+```bash
+psql "$POSTGRES_URL" --set ON_ERROR_STOP=1 --file migrations/001-session-version.sql
+```
+
 This project uses [`next/font`](https://nextjs.org/docs/basic-features/font-optimization) to automatically optimize and load Inter, a custom Google Font.
 
 ## Code quality

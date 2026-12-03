@@ -16,8 +16,7 @@ import ProfileImagePicker from './image-picker';
 
 export default function EditProfileForm({ user }: { user: UserForm }) {
   const initialState = { message: '', errors: {} };
-  const updateUserWithId = updateProfile.bind(null, user.id);
-  const [state, dispatch] = useActionState(updateUserWithId, initialState);
+  const [state, dispatch] = useActionState(updateProfile, initialState);
 
   return (
     <>

@@ -20,7 +20,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
       <h1 className={`${lusitana.className} mb-4 text-xl md:text-2xl`}>Du har ingen roll! :(</h1>
     );
   }
-  if (session.user.admin !== 'Yes') {
+  if (!session.user.isAdmin) {
     return <h1 className={`${lusitana.className} mb-4 text-xl md:text-2xl`}>Du är inte admin!</h1>;
   }
 

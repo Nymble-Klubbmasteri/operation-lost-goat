@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const { randomUUID } = require('node:crypto');
+const { readFileSync } = require('node:fs');
 const { before, test } = require('node:test');
 const loadStreckAction = require('../streck-action.cjs');
 
@@ -8,6 +9,7 @@ const container = process.env.STRECK_TEST_CONTAINER;
 assert.ok(container, 'Set STRECK_TEST_CONTAINER to a disposable PostgreSQL container');
 const schema = `streck_test_${randomUUID().replaceAll('-', '')}`;
 const userId = randomUUID();
+let sessionVersion = 0;
 
 function psql(sql) {
   return new Promise((resolve, reject) => {
@@ -34,7 +36,7 @@ function psql(sql) {
 
 const literal = (value) => `'${String(value).replaceAll("'", "''")}'`;
 const buy = loadStreckAction(
-  async () => ({ user: { id: userId } }),
+  async () => ({ user: { id: userId }, sessionVersion }),
   async (parts, ...values) => {
     const query = parts.reduce((sql, part, index) => sql + (index ? `$${index}` : '') + part, '');
     const result = await psql(
@@ -48,11 +50,14 @@ before(async () => {
   await psql(`
     CREATE SCHEMA ${schema};
     SET search_path TO ${schema};
-    CREATE TABLE users (id uuid PRIMARY KEY, balance integer NOT NULL, role text NOT NULL);
+    CREATE TABLE users (id uuid PRIMARY KEY, balance integer NOT NULL, role text NOT NULL, password text NOT NULL);
     CREATE TABLE settings (key text PRIMARY KEY, value text);
     CREATE TABLE streck (id uuid PRIMARY KEY, user_id uuid NOT NULL REFERENCES users, amount integer NOT NULL, num_streck integer NOT NULL);
-    INSERT INTO users VALUES ('${userId}', 0, 'Marskalk');
+    INSERT INTO users VALUES ('${userId}', 0, 'Marskalk', 'first-fixture-hash');
   `);
+  const migration = readFileSync('migrations/001-session-version.sql', 'utf8');
+  await psql(migration);
+  await psql(migration);
 });
 
 async function reset(balance, price, role = 'Marskalk') {
@@ -138,4 +143,22 @@ test('ineligible accounts and invalid prices cannot charge', async () => {
   await reset(100, -20);
   await assert.rejects(buy(1, randomUUID()), /not recorded/);
   assert.equal(await ledger(), '100');
+});
+
+test('a password change revokes old purchases and receipt retries until sign-in', async () => {
+  await reset(100, 20);
+  const purchaseId = randomUUID();
+  assert.deepEqual(await buy(1, purchaseId), { id: purchaseId });
+  assert.equal(await psql('UPDATE users SET password = password RETURNING session_version'), '0');
+  assert.equal(
+    await psql("UPDATE users SET password = 'new-fixture-hash' RETURNING session_version"),
+    '1',
+  );
+  await assert.rejects(buy(1, randomUUID()), /not recorded/);
+  await assert.rejects(buy(1, purchaseId), /not recorded/);
+  assert.equal(await ledger(), '80\n20|1');
+
+  sessionVersion = 1;
+  assert.deepEqual(await buy(1, purchaseId), { id: purchaseId });
+  assert.equal(await ledger(), '80\n20|1');
 });

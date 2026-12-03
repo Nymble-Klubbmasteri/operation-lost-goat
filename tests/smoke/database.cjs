@@ -8,8 +8,8 @@ const member = {
   email: 'fixture@example.test',
   // Precomputed bcrypt hash for the fictional password fixture-passphrase.
   password: '$2b$04$lvgKJ2V7gcTn6dFZZnkTue/hvQLKnlBAqNZm/8GGOgDP0gAVYaWoK',
+  session_version: 0,
   role: 'Qnekt',
-  admin: 'No',
   balance: '100',
   nickname: 'Fixture',
   image_nice_url: '',
@@ -20,12 +20,30 @@ const member = {
   priority: '10',
   food_pref: '',
 };
+let timeReport;
 
 function queryRows(query, params) {
-  if (/FROM users WHERE email/i.test(query)) return params[0] === member.email ? [member] : [];
-  if (/^SELECT role, admin FROM users WHERE id/i.test(query)) {
+  if (/FROM users\s+WHERE email/i.test(query)) return params[0] === member.email ? [member] : [];
+  if (/^SELECT role, COALESCE\(admin = 'Yes'/i.test(query)) {
     const permissions = JSON.parse(readFileSync(process.env.SMOKE_PERMISSIONS_PATH, 'utf8'));
-    return params[0] === member.id && permissions ? [permissions] : [];
+    return params[0] === member.id && Number(params[1]) === member.session_version
+      ? [permissions]
+      : [];
+  }
+  if (/^SELECT events.id,.*FROM events WHERE events.id/i.test(query)) {
+    const event = JSON.parse(readFileSync(process.env.SMOKE_EVENT_PATH, 'utf8'));
+    return event?.id === params[0] ? [event] : [];
+  }
+  if (/FROM time_reports/i.test(query)) {
+    return timeReport?.event_id === params[0] && timeReport?.user_id === params[1]
+      ? [timeReport]
+      : [];
+  }
+  if (/^INSERT INTO time_reports/i.test(query)) {
+    const [event_id, user_id, start_time, end_time] = params;
+    assert.equal(user_id, member.id);
+    timeReport = { event_id, user_id, start_time, end_time };
+    return [];
   }
   if (/FROM users\s+WHERE users.id/i.test(query)) return params[0] === member.id ? [member] : [];
   if (/^SELECT id, name FROM users\s*$/i.test(query)) {
@@ -37,9 +55,14 @@ function queryRows(query, params) {
   if (/SUM\(num_streck\)/i.test(query)) return [{ streck_count: '0' }];
   if (/FROM\s+events|JOIN\s+streck/i.test(query)) return [];
   if (/UPDATE users SET name/i.test(query)) {
-    assert.equal(params.at(-1), member.id);
+    assert.equal(params.at(-2), member.id);
+    if (Number(params.at(-1)) !== member.session_version) return [];
     member.name = params[0];
-    return [];
+    if (params[6] && params[6] !== member.password) {
+      member.password = params[6];
+      member.session_version++;
+    }
+    return [{ id: member.id }];
   }
   throw new Error(`Unexpected SQL in smoke test: ${query}`);
 }
@@ -52,10 +75,21 @@ globalThis.fetch = async (input, init) => {
   const { query, params } = JSON.parse(init.body);
   const rows = queryRows(query.replace(/\s+/g, ' ').trim(), params);
   const columns = Object.keys(rows[0] ?? {});
+  const fieldType = (value) => {
+    if (typeof value === 'boolean') return 16;
+    if (typeof value === 'number') return 23;
+    if (Array.isArray(value)) return 1009;
+    return 25;
+  };
+  const encodeValue = (value) => {
+    if (typeof value === 'boolean') return value ? 't' : 'f';
+    if (Array.isArray(value)) return `{${value.join(',')}}`;
+    return value;
+  };
   return Response.json({
     command: /^UPDATE/i.test(query.trim()) ? 'UPDATE' : 'SELECT',
     rowCount: rows.length,
-    fields: columns.map((name) => ({ name, dataTypeID: 25 })),
-    rows: rows.map((row) => columns.map((name) => row[name])),
+    fields: columns.map((name) => ({ name, dataTypeID: fieldType(rows[0][name]) })),
+    rows: rows.map((row) => columns.map((name) => encodeValue(row[name]))),
   });
 };

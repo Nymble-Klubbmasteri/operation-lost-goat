@@ -113,7 +113,7 @@ const links = [
   },
 ];
 
-export default function NavLinks({ role, admin }: { role: string; admin: string }) {
+export default function NavLinks({ role, isAdmin }: { role: string; isAdmin: boolean }) {
   const pathname = usePathname();
   const router = useRouter();
   const previousPath = useRef(pathname);
@@ -131,7 +131,7 @@ export default function NavLinks({ role, admin }: { role: string; admin: string 
           router.refresh();
         } else if (response.ok) {
           const permissions = await response.json();
-          if (permissions.role !== role || permissions.admin !== admin) router.refresh();
+          if (permissions.role !== role || permissions.isAdmin !== isAdmin) router.refresh();
         }
       } catch {
         // A later navigation or return to the tab can retry the check.
@@ -152,7 +152,7 @@ export default function NavLinks({ role, admin }: { role: string; admin: string 
       document.removeEventListener('visibilitychange', refreshPermissions);
       window.removeEventListener('focus', refreshPermissions);
     };
-  }, [pathname, role, admin, router]);
+  }, [pathname, role, isAdmin, router]);
 
   return (
     <>
@@ -163,18 +163,14 @@ export default function NavLinks({ role, admin }: { role: string; admin: string 
           pathname === link.href ||
           (link.href !== '/dashboard' &&
             (pathname === matchPrefix || pathname.startsWith(`${matchPrefix}/`)));
-        if (link.adminProtect) {
-          if (admin !== 'Yes') {
-            return null;
-          }
-        }
+        if (link.adminProtect && !isAdmin) return null;
         if (link.marskalkProtect) {
           if (
             (role === 'Killing' ||
               role === 'Inaktiv' ||
               role === 'Utesluten' ||
               role === 'Qnekt') &&
-            admin !== 'Yes'
+            !isAdmin
           ) {
             return null;
           }

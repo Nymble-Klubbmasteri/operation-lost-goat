@@ -242,20 +242,20 @@ export default function Form({ user }: { user: UserForm | null }) {
 
         {/* User Admin Status */}
         <div className="mb-4">
-          <label htmlFor="admin" className="mb-2 block text-sm font-medium">
+          <label htmlFor="isAdmin" className="mb-2 block text-sm font-medium">
             Admin Status
           </label>
           <div className="relative mt-2 rounded-md">
             <div className="relative">
               <select
-                id="admin"
-                name="admin"
-                defaultValue={user ? user.admin : 'No'}
+                id="isAdmin"
+                name="isAdmin"
+                defaultValue={String(user?.isAdmin ?? false)}
                 className="peer block w-full rounded-md border border-gray-200 bg-white py-2 pl-3 pr-10 text-sm text-gray-900 outline-2 placeholder:text-gray-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:placeholder:text-gray-400"
                 required
               >
-                <option value="Yes">Admin</option>
-                <option value="No">Inte Admin</option>
+                <option value="true">Admin</option>
+                <option value="false">Inte Admin</option>
               </select>
               <svg
                 className="pointer-events-none absolute right-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-gray-500 peer-focus:text-gray-900 dark:text-gray-400 dark:peer-focus:text-gray-100"

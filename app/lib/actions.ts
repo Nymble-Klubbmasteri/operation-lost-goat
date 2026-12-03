@@ -4,20 +4,22 @@ import { sql } from '@vercel/postgres';
 import { z } from 'zod';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { auth, getSessionIdentity, signIn } from '@/auth';
+import { auth, signIn, signOut } from '@/auth';
 import { AuthError } from 'next-auth';
 import bcrypt from 'bcrypt';
 import { getGCSClient } from './gcs';
 import sharp from 'sharp';
 import { Streck, User } from './definitions';
 import { canViewEvent } from './event-visibility';
+import { fetchEventById } from './data';
+import { canReportEvent } from './utils';
 
 const bucketName = process.env.GCS_BUCKET_NAME!;
 const storage = getGCSClient().bucket(bucketName);
 
 async function requireAdmin() {
   const session = await auth();
-  if (session?.user.admin !== 'Yes') redirect('/dashboard');
+  if (!session?.user.isAdmin) redirect('/dashboard');
   return session.user.id;
 }
 
@@ -43,7 +45,7 @@ export type UserState = {
     email?: string[];
     balance?: string[];
     password?: string[];
-    admin?: string[];
+    isAdmin?: string[];
     role?: string[];
     image_nice?: string[];
     image_chaotic?: string[];
@@ -80,7 +82,7 @@ const UserFormSchema = z.object({
   }),
   password: z.string(),
   role: z.string(),
-  admin: z.string(),
+  isAdmin: z.enum(['true', 'false']).transform((value) => value === 'true'),
   likes: z.string(),
   dislikes: z.string(),
   title: z.string(),
@@ -139,7 +141,7 @@ export async function createUser(prevState: UserState, formData: FormData) {
     balance: formData.get('balance'),
     password: formData.get('password'),
     role: formData.get('role'),
-    admin: formData.get('admin'),
+    isAdmin: formData.get('isAdmin'),
     title: formData.get('title'),
     nickname: formData.get('nickname'),
   });
@@ -153,9 +155,10 @@ export async function createUser(prevState: UserState, formData: FormData) {
   }
 
   // Prepare Data for insertion into the database
-  var { name, email, balance, password, role, admin, title, nickname } = validatedFields.data;
+  var { name, email, balance, password, role, isAdmin, title, nickname } = validatedFields.data;
   email = email.toLocaleLowerCase();
   const hashedPassword = await bcrypt.hash(password, 10);
+  const admin = isAdmin ? 'Yes' : 'No';
 
   try {
     await sql`
@@ -235,10 +238,16 @@ export async function createEvent(prevState: EventState, formData: FormData) {
 export async function createOrUpdateTimeReport(
   create: boolean,
   event_id: string,
-  user_id: string,
   _: any,
   formData: FormData,
 ) {
+  const session = await auth();
+  if (!session) redirect('/login');
+  const user_id = session.user.id;
+
+  const event = await fetchEventById(event_id);
+  if (!event || !canReportEvent(event, user_id)) redirect('/dashboard/schedule');
+
   const validatedFields = TimeReportSchema.safeParse({
     start_time: formData.get('start_time'),
     end_time: formData.get('end_time'),
@@ -400,7 +409,7 @@ export async function updateUser(id: string, prevState: UserState, formData: For
     balance: formData.get('balance'),
     password: formData.get('password'),
     role: formData.get('role'),
-    admin: formData.get('admin'),
+    isAdmin: formData.get('isAdmin'),
     nickname: formData.get('nickname'),
     title: formData.get('title'),
     priority: formData.get('priority'),
@@ -416,9 +425,10 @@ export async function updateUser(id: string, prevState: UserState, formData: For
     };
   }
 
-  var { name, email, balance, password, role, admin, nickname, title, priority, food_pref } =
+  var { name, email, balance, password, role, isAdmin, nickname, title, priority, food_pref } =
     validatedFields.data;
   email = email.toLowerCase();
+  const admin = isAdmin ? 'Yes' : 'No';
   if (priority) {
   } else {
     priority = 10;
@@ -526,11 +536,15 @@ const UpdateProfile = UserFormSchema.omit({
   id: true,
   balance: true,
   role: true,
-  admin: true,
+  isAdmin: true,
   title: true,
   priority: true,
 });
-export async function updateProfile(id: string, prevState: UserState, formData: FormData) {
+export async function updateProfile(prevState: UserState, formData: FormData) {
+  const session = await auth();
+  if (!session) redirect('/login');
+  const { id } = session.user;
+
   const validatedFields = UpdateProfile.safeParse({
     name: formData.get('name'),
     email: formData.get('email'),
@@ -569,23 +583,10 @@ export async function updateProfile(id: string, prevState: UserState, formData: 
     chaoticUrl = await uploadToGCS(chaoticFile, filename);
   }
 
-  var hashedPassword;
-  // ⬇️ Update user record with optional image URLs
-  if (password.length >= 6) {
-    hashedPassword = await bcrypt.hash(password, 10);
-  }
-
-  // await sql`
-  // ALTER TABLE users
-  // ADD nickname VARCHAR(255);
-  // `;
-  // console.log("hash: ", hashedPassword);
-  // console.log("niceurl: ", niceUrl);
-  // console.log("chaoticurl: ", chaoticUrl);
-
+  const hashedPassword = password.length >= 6 ? await bcrypt.hash(password, 10) : null;
+  let updated = false;
   try {
-    // const res = await sql`${sql_string}`;
-    await sql`
+    const result = await sql`
       UPDATE users
       SET
         name = ${name},
@@ -593,37 +594,20 @@ export async function updateProfile(id: string, prevState: UserState, formData: 
         likes = ${likes},
         dislikes = ${dislikes},
         nickname = ${nickname},
-        food_pref = ${food_pref}
-      WHERE id = ${id}
+        food_pref = ${food_pref},
+        password = COALESCE(${hashedPassword}::text, password),
+        image_nice_url = COALESCE(${niceUrl}::text, image_nice_url),
+        image_chaotic_url = COALESCE(${chaoticUrl}::text, image_chaotic_url)
+      WHERE id = ${id} AND session_version = ${session.sessionVersion ?? 0}
+      RETURNING id
     `;
-    if (hashedPassword) {
-      await sql`
-        UPDATE users
-        SET
-          password = ${hashedPassword}
-        WHERE id = ${id}
-      `;
-    }
-    if (niceUrl) {
-      await sql`
-        UPDATE users
-        SET
-          image_nice_url = ${niceUrl}
-        WHERE id = ${id}
-      `;
-    }
-    if (chaoticUrl) {
-      await sql`
-        UPDATE users
-        SET
-          image_chaotic_url = ${chaoticUrl}
-        WHERE id = ${id}
-      `;
-    }
+    updated = result.rowCount === 1;
   } catch (error) {
     console.error('Error:', error);
     return { message: 'Database Error: Failed to Update User' };
   }
+  if (!updated) redirect('/login');
+  if (hashedPassword) await signOut({ redirectTo: '/login' });
   revalidatePath('/dashboard/profile');
   return { message: 'Profilen uppdaterades!' };
 }
@@ -799,8 +783,8 @@ export async function AddUserToEvent(event_id: string, user_id: string) {
 }
 
 export async function RemoveUserFromEvent(event_id: string, user_id: string) {
-  const session = await getSessionIdentity();
-  if (!session?.user?.id || session.user.id !== user_id) redirect('/dashboard/events');
+  const session = await auth();
+  if (!session || session.user.id !== user_id) redirect('/dashboard/events');
   try {
     // Step 1: Fetch current workers and reserves
     const result = await sql<{
