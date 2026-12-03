@@ -8,7 +8,9 @@ const source = ts.transpileModule(readFileSync('app/api/admin/export/route.ts', 
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
 
-const admin = { user: { role: 'Marskalk', admin: 'Yes' } };
+// The session refresh PR replaces the legacy admin string with a boolean.
+const admin = { user: { role: 'Marskalk', admin: 'Yes', isAdmin: true } };
+const member = { user: { role: 'Marskalk', admin: 'No', isAdmin: false } };
 
 function exportRequest(session, fetchPaidEvents, query = {}) {
   const exports = {};
@@ -26,7 +28,7 @@ function exportRequest(session, fetchPaidEvents, query = {}) {
 }
 
 test('paid event export checks admin access before validating or reading', async () => {
-  for (const session of [null, { user: { role: 'Marskalk', admin: 'No' } }]) {
+  for (const session of [null, member]) {
     const response = await exportRequest(session, assert.fail);
     assert.equal(response.status, 404);
   }
