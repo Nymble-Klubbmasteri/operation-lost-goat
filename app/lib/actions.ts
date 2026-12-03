@@ -1,5 +1,6 @@
 'use server';
 
+import { randomUUID } from 'node:crypto';
 import { sql } from '@vercel/postgres';
 import { z } from 'zod';
 import { revalidatePath } from 'next/cache';
@@ -29,6 +30,17 @@ async function uploadToGCS(file: File, filename: string): Promise<string> {
   return `https://storage.googleapis.com/${bucketName}/${filename}`;
 }
 
+async function uploadProfileImage(
+  entry: FormDataEntryValue | null,
+  kind: 'nice' | 'chaotic',
+  id: string,
+) {
+  if (!(entry instanceof File) || entry.size === 0) return null;
+
+  // A new object URL bypasses cached copies and keeps the previous photo available until saved.
+  return uploadToGCS(entry, `users/${kind}-${id}-${randomUUID()}.png`);
+}
+
 export type UserState = {
   errors?: {
     id?: string[];
@@ -44,6 +56,7 @@ export type UserState = {
     food_pref?: string[];
   };
   message?: string | null;
+  saved?: true;
 };
 
 export type EventState = {
@@ -537,28 +550,21 @@ export async function updateProfile(id: string, prevState: UserState, formData: 
     console.error('Validated fields error:', z.flattenError(validatedFields.error).fieldErrors);
     return {
       errors: z.flattenError(validatedFields.error).fieldErrors,
-      message: 'Missing Fields. Failed to update user.',
+      message: 'Kontrollera profiluppgifterna och försök igen.',
     };
   }
 
   var { name, email, password, likes, dislikes, nickname, food_pref } = validatedFields.data;
   email = email.toLowerCase();
 
-  // ⬇️ Handle file uploads
-  const niceFile = formData.get('image_nice') as File | null;
-  const chaoticFile = formData.get('image_chaotic') as File | null;
-
-  let niceUrl = null;
-  let chaoticUrl = null;
-
-  if (niceFile && niceFile.size > 0) {
-    const filename = `users/nice-${id}.png`;
-    niceUrl = await uploadToGCS(niceFile, filename);
-  }
-
-  if (chaoticFile && chaoticFile.size > 0) {
-    const filename = `users/chaotic-${id}.png`;
-    chaoticUrl = await uploadToGCS(chaoticFile, filename);
+  let niceUrl;
+  let chaoticUrl;
+  try {
+    niceUrl = await uploadProfileImage(formData.get('image_nice'), 'nice', id);
+    chaoticUrl = await uploadProfileImage(formData.get('image_chaotic'), 'chaotic', id);
+  } catch (error) {
+    console.error('Profile image upload failed:', error);
+    return { message: 'Profilbilden kunde inte laddas upp. Försök igen.' };
   }
 
   var hashedPassword;
@@ -614,10 +620,10 @@ export async function updateProfile(id: string, prevState: UserState, formData: 
     }
   } catch (error) {
     console.error('Error:', error);
-    return { message: 'Database Error: Failed to Update User' };
+    return { message: 'Profilen kunde inte sparas. Försök igen.' };
   }
   revalidatePath('/dashboard/profile');
-  return { message: 'Profilen uppdaterades!' };
+  return { message: 'Profilen uppdaterades!', saved: true as const };
 }
 
 const UpdateEvent = EventFormSchema.omit({ id: true, workers: true, reserves: true });

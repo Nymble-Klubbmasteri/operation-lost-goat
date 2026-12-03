@@ -15,22 +15,24 @@ function preloadCropDialog() {
   void import('./crop-dialog').catch(() => {});
 }
 
+export type PhotoSelection = { file: File; url: string };
+
 export default function ProfileImagePicker({
-  name,
   label,
   currentImage,
+  selection,
+  onSelectionChange,
 }: {
-  name: 'image_nice' | 'image_chaotic';
   label: string;
   currentImage: string | null;
+  selection?: PhotoSelection;
+  onSelectionChange: (selection?: PhotoSelection) => void;
 }) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
-  const upload = useRef<HTMLInputElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const [draft, setDraft] = useState<{ url: string; name: string } | null>(null);
   const [error, setError] = useState('');
-  const [selection, setSelection] = useState<{ url: string; name: string } | null>(null);
   const image = selection?.url || currentImage || '/users/evil-rabbit.png';
 
   useEffect(() => {
@@ -89,8 +91,6 @@ export default function ProfileImagePicker({
           setDraft({ url: URL.createObjectURL(file), name: file.name });
         }}
       />
-      {/* Only a confirmed crop has a named input and can be submitted. */}
-      <input ref={upload} name={name} type="file" hidden />
       <label
         htmlFor={id}
         onPointerDown={preloadCropDialog}
@@ -104,7 +104,7 @@ export default function ProfileImagePicker({
         aria-live="polite"
         className="mt-2 break-words text-xs text-gray-500 dark:text-gray-400"
       >
-        {selection ? selection.name : 'Tryck på bilden för att förstora.'}
+        {selection ? selection.file.name : 'Tryck på bilden för att förstora.'}
       </p>
       {error && (
         <p role="alert" className="mt-2 text-xs text-red-600 dark:text-red-400">
@@ -122,11 +122,7 @@ export default function ProfileImagePicker({
             input.current?.focus();
           }}
           onConfirm={(file) => {
-            const transfer = new DataTransfer();
-            transfer.items.add(file);
-            if (!upload.current) throw new Error('Missing upload input');
-            upload.current.files = transfer.files;
-            setSelection({ url: URL.createObjectURL(file), name: file.name });
+            onSelectionChange({ file, url: URL.createObjectURL(file) });
             setDraft(null);
             input.current?.focus();
           }}
@@ -137,9 +133,8 @@ export default function ProfileImagePicker({
           type="button"
           className="mt-1 min-h-[44px] text-sm text-blue-600 underline underline-offset-4 dark:text-blue-400"
           onClick={() => {
-            if (upload.current) upload.current.value = '';
             input.current?.focus();
-            setSelection(null);
+            onSelectionChange();
           }}
         >
           Ångra bildval
