@@ -4,6 +4,7 @@ const { DatabaseSync } = require('node:sqlite');
 const { test } = require('node:test');
 const vm = require('node:vm');
 const ts = require('typescript');
+const effect = require('effect');
 
 function load(path, dependencies = {}) {
   const exports = {};
@@ -29,6 +30,15 @@ function load(path, dependencies = {}) {
 }
 const visibility = load('app/lib/event-visibility.ts');
 
+function eventReader(query) {
+  return load('app/lib/event-list.ts', {
+    '@vercel/postgres': { sql: { query } },
+    'next/cache': { unstable_noStore() {} },
+    './event-visibility': visibility,
+    effect,
+  }).loadVisibleEvents;
+}
+
 // Execute the actual count/list queries locally. Only translate PostgreSQL's
 // ILIKE and boolean cast; filtering, ordering, LIMIT and OFFSET run in SQLite.
 // No credentials, external database, or additional test dependency is needed.
@@ -38,7 +48,7 @@ function fixture() {
   const insert = db.prepare('INSERT INTO events VALUES (?, ?, ?, ?)');
   for (let i = 0; i < 180; i++) insert.run(`old-${i}`, 'Historical', '2000-01-01', 1);
   for (let i = 0; i < 7; i++) insert.run(`private-${i}`, 'A restricted', '2099-01-01', 3);
-  for (let i = 0; i < 9; i++) insert.run(`public-${i}`, 'B public', '2099-01-02', 1);
+  for (let i = 0; i < 9; i++) insert.run(`public-${i}`, 'B Public & fest', '2099-01-02', 1);
   insert.run('null-type', 'C public', '2099-01-03', null);
   const queries = [];
   const query = async (statement, values) => {
@@ -63,19 +73,19 @@ function fixture() {
       values,
     );
   sql.query = query;
-  const data = load('app/lib/data.ts', {
-    '@vercel/postgres': { sql },
-    'next/cache': { unstable_noStore() {} },
-    './event-visibility': visibility,
-  });
-  return { db, data, queries };
+  const loadVisibleEvents = eventReader(query);
+  const readEvents = (query, page, role, sort = 'date', order = 'ASC') =>
+    effect.Effect.runPromise(
+      loadVisibleEvents(new URLSearchParams({ query, page: String(page), sort, order }), role),
+    );
+  return { db, sql, loadVisibleEvents, readEvents, queries };
 }
 
 test('member pages filter restricted and historical events before LIMIT and count', async () => {
-  const { db, data, queries } = fixture();
+  const { db, readEvents, queries } = fixture();
   try {
-    const first = await data.fetchVisibleEventsPage('', 1, 'Qnekt');
-    const second = await data.fetchVisibleEventsPage('', 2, 'Qnekt');
+    const first = await readEvents('', 1, 'Qnekt');
+    const second = await readEvents('', 2, 'Qnekt');
     assert.equal(first.totalPages, 2);
     assert.equal(first.events.length, 7);
     assert.equal(second.events.length, 3);
@@ -95,9 +105,9 @@ test('member pages filter restricted and historical events before LIMIT and coun
 
 for (const role of ['Marskalk', 'WraQ']) {
   test(`${role} retains access to restricted events`, async () => {
-    const { db, data } = fixture();
+    const { db, readEvents } = fixture();
     try {
-      const result = await data.fetchVisibleEventsPage('', 1, role);
+      const result = await readEvents('', 1, role);
       assert.equal(result.totalPages, 3);
       assert.equal(result.events.length, 7);
       assert.ok(result.events.every((event) => event.type === 3));
@@ -110,10 +120,10 @@ for (const role of ['Marskalk', 'WraQ']) {
 for (const sort of ['name', 'date']) {
   for (const order of ['ASC', 'DESC']) {
     test(`search and ${sort} ${order} keep stable, non-overlapping pages`, async () => {
-      const { db, data } = fixture();
+      const { db, readEvents } = fixture();
       try {
-        const first = await data.fetchVisibleEventsPage('PUBLIC', 1, 'Qnekt', sort, order);
-        const second = await data.fetchVisibleEventsPage('PUBLIC', 2, 'Qnekt', sort, order);
+        const first = await readEvents('PUBLIC', 1, 'Qnekt', sort, order);
+        const second = await readEvents('PUBLIC', 2, 'Qnekt', sort, order);
         const ids = [...first.events, ...second.events].map((event) => event.id);
         assert.equal(first.totalPages, 2);
         assert.equal(new Set(ids).size, 10);
@@ -130,27 +140,31 @@ for (const sort of ['name', 'date']) {
 }
 
 test('stale and invalid pages clamp; empty searches have no phantom pages', async () => {
-  const { db, data, queries } = fixture();
+  const { db, readEvents, queries } = fixture();
   try {
     for (const page of [0, -1, 1.5, NaN, Infinity]) {
-      assert.equal((await data.fetchVisibleEventsPage('', page, 'Qnekt')).currentPage, 1);
+      assert.equal((await readEvents('', page, 'Qnekt')).currentPage, 1);
     }
-    assert.equal((await data.fetchVisibleEventsPage('', 27, 'Qnekt')).currentPage, 2);
+    assert.equal((await readEvents('', 27, 'Qnekt')).currentPage, 2);
     const before = queries.length;
-    const empty = await data.fetchVisibleEventsPage('missing', 27, 'Qnekt');
+    const empty = await readEvents('missing', 27, 'Qnekt');
     assert.equal(empty.currentPage, 1);
     assert.equal(empty.totalPages, 0);
     assert.equal(empty.events.length, 0);
     assert.equal(queries.length - before, 1);
-    assert.equal((await data.fetchVisibleEventsPage('', 1, '')).events.length, 0);
+    assert.equal((await readEvents('', 1, '')).events.length, 0);
   } finally {
     db.close();
   }
 });
 
 test('admin count preserves all history and restricted events', async () => {
-  const { db, data } = fixture();
+  const { db, sql } = fixture();
   try {
+    const data = load('app/lib/data.ts', {
+      '@vercel/postgres': { sql },
+      'next/cache': { unstable_noStore() {} },
+    });
     assert.equal(await data.fetchEventsPagesAdmin(''), 29);
   } finally {
     db.close();
@@ -158,17 +172,11 @@ test('admin count preserves all history and restricted events', async () => {
 });
 
 test('untrusted search is bound and sort/direction use allowlists', async () => {
-  const { db, data, queries } = fixture();
+  const { db, readEvents, queries } = fixture();
   try {
-    await data.fetchVisibleEventsPage("' OR true --", 1, 'Qnekt');
+    await readEvents("' OR true --", 1, 'Qnekt');
     assert.ok(!queries[0].statement.includes("' OR true --"));
-    await data.fetchVisibleEventsPage(
-      '',
-      1,
-      'Qnekt',
-      'name; DROP TABLE events',
-      'DESC; DROP TABLE events',
-    );
+    await readEvents('', 1, 'Qnekt', 'name; DROP TABLE events', 'DESC; DROP TABLE events');
     assert.match(queries.at(-1).statement, /ORDER BY events.date ASC, events.id ASC/);
   } finally {
     db.close();
@@ -217,12 +225,12 @@ test('direct detail URL denies restricted events before loading user data', asyn
 });
 
 test('the existing 24-hour cutoff includes recent events but excludes older ones', async () => {
-  const { db, data } = fixture();
+  const { db, readEvents } = fixture();
   try {
     const insert = db.prepare('INSERT INTO events VALUES (?, ?, ?, ?)');
     insert.run('recent', 'Boundary recent', new Date(Date.now() - 23 * 3600000).toISOString(), 1);
     insert.run('expired', 'Boundary expired', new Date(Date.now() - 25 * 3600000).toISOString(), 1);
-    const result = await data.fetchVisibleEventsPage('Boundary', 1, 'Qnekt');
+    const result = await readEvents('Boundary', 1, 'Qnekt');
     assert.equal(result.totalPages, 1);
     assert.deepEqual(
       Array.from(result.events, (event) => event.id),
@@ -233,17 +241,17 @@ test('the existing 24-hour cutoff includes recent events but excludes older ones
   }
 });
 
-function eventList(fetchVisibleEventsPage, session = { user: { id: 'user-1', role: 'Qnekt' } }) {
+function eventList(loadVisibleEvents, session = { user: { id: 'user-1', role: 'Qnekt' } }) {
   return load('app/dashboard/events/page.tsx', {
     'react/jsx-runtime': jsx,
     react: { Suspense: 'Suspense' },
-    effect: require('effect'),
+    effect,
     '@/app/ui/pagination': { default: 'Pagination' },
     '@/app/ui/search': { default: 'Search' },
     '@/app/ui/events/table': { default: 'Table' },
     '@/app/ui/skeletons': { EventsTableSkeleton: 'Skeleton' },
     '@/app/ui/breadcrumbs': { default: 'Breadcrumbs' },
-    '@/app/lib/data': { fetchVisibleEventsPage },
+    '@/app/lib/event-list': { loadVisibleEvents },
     'next/navigation': {
       notFound() {
         throw new Error('NOT_FOUND');
@@ -257,34 +265,28 @@ function eventList(fetchVisibleEventsPage, session = { user: { id: 'user-1', rol
 }
 
 test('stale page URLs redirect with search and sorting preserved', async () => {
-  const page = eventList(async (...args) => {
-    assert.deepEqual(args, ['Pub & fest', 27, 'Qnekt', 'name', 'DESC']);
-    return { events: [], currentPage: 2, totalPages: 2 };
-  });
-  await assert.rejects(
-    page({
-      searchParams: Promise.resolve({
-        query: 'Pub & fest',
-        page: '27',
-        sort: 'name',
-        order: 'DESC',
+  const { db, loadVisibleEvents } = fixture();
+  const page = eventList(loadVisibleEvents);
+  try {
+    await assert.rejects(
+      page({
+        searchParams: Promise.resolve({
+          query: 'Public & fest',
+          page: '27',
+          sort: 'name',
+          order: 'DESC',
+        }),
       }),
-    }),
-    (error) => {
-      const url = new URL(error.message, 'https://example.test');
-      assert.equal(url.pathname, '/dashboard/events');
-      assert.equal(url.searchParams.get('query'), 'Pub & fest');
-      assert.equal(url.searchParams.get('page'), '2');
-      assert.equal(url.searchParams.get('sort'), 'name');
-      assert.equal(url.searchParams.get('order'), 'DESC');
-      return true;
-    },
-  );
+      { message: '/dashboard/events?query=Public+%26+fest&page=2&sort=name&order=DESC' },
+    );
+  } finally {
+    db.close();
+  }
 });
 
 test('repeated URL parameters use their first value and the page redirects to one page value', async () => {
-  const { db, data, queries } = fixture();
-  const page = eventList(data.fetchVisibleEventsPage);
+  const { db, loadVisibleEvents, queries } = fixture();
+  const page = eventList(loadVisibleEvents);
   try {
     await assert.rejects(
       page({
@@ -306,39 +308,70 @@ test('repeated URL parameters use their first value and the page redirects to on
 });
 
 test('invalid event URL fields fall back independently while keeping the search', async () => {
-  const page = eventList(async (...args) => {
-    assert.deepEqual(args, ['Pub', 1, 'Qnekt', 'date', 'DESC']);
-    return { events: [], currentPage: 1, totalPages: 2 };
-  });
-  for (const invalidPage of ['0', '1.5', 'Infinity', '9007199254740992']) {
-    await assert.rejects(
-      page({
-        searchParams: Promise.resolve({
-          query: 'Pub',
-          page: invalidPage,
-          sort: 'bad',
-          order: 'DESC',
+  const { db, loadVisibleEvents } = fixture();
+  const page = eventList(loadVisibleEvents);
+  try {
+    for (const invalidPage of ['0', '1.5', 'Infinity', '9007199254740992']) {
+      await assert.rejects(
+        page({
+          searchParams: Promise.resolve({
+            query: 'Pub',
+            page: invalidPage,
+            sort: 'bad',
+            order: 'DESC',
+          }),
         }),
-      }),
-      { message: '/dashboard/events?query=Pub&page=1&sort=date&order=DESC' },
-    );
+        { message: '/dashboard/events?query=Pub&page=1&sort=date&order=DESC' },
+      );
+    }
+  } finally {
+    db.close();
   }
 });
 
 test('the event list rejects sessions without a role before querying', async () => {
   const page = eventList(assert.fail, { user: { id: 'user-1' } });
-  await assert.rejects(page({}), /NOT_FOUND/);
+  await assert.rejects(page({ searchParams: Promise.resolve({}) }), /NOT_FOUND/);
 });
 
-test('the event list passes a typed read failure to the existing error boundary', async () => {
-  const cause = new Error('Failed to fetch events.');
-  const page = eventList(async (...args) => {
-    assert.deepEqual(args, ['', 1, 'Qnekt', 'date', 'ASC']);
-    throw cause;
+for (const step of ['count', 'rows']) {
+  test(`the event list tags a ${step} failure and preserves its cause for the error boundary`, async () => {
+    const cause = new Error('Fixture database failure');
+    const page = eventList(
+      eventReader(async (statement) => {
+        if (step === 'rows' && statement.includes('COUNT(*)')) return { rows: [{ count: '9' }] };
+        throw cause;
+      }),
+    );
+    await assert.rejects(page({ searchParams: Promise.resolve({}) }), (error) => {
+      assert.equal(error._tag, 'EventListReadError');
+      assert.equal(error.step, step);
+      assert.equal(error.cause, cause);
+      return true;
+    });
   });
-  await assert.rejects(page({}), (error) => {
-    assert.equal(error._tag, 'EventListReadError');
-    assert.equal(error.cause, cause);
-    return true;
-  });
+}
+
+test('a missing or invalid database count fails before loading the event rows', async () => {
+  for (const countRows of [
+    [],
+    [{ count: '' }],
+    [{ count: '-1' }],
+    [{ count: '9007199254740992' }],
+  ]) {
+    let queries = 0;
+    const page = eventList(
+      eventReader(async () => {
+        queries += 1;
+        return { rows: countRows };
+      }),
+    );
+    await assert.rejects(page({ searchParams: Promise.resolve({}) }), (error) => {
+      assert.equal(error._tag, 'EventListReadError');
+      assert.equal(error.step, 'count');
+      assert.equal(error.cause._tag, 'SchemaError');
+      return true;
+    });
+    assert.equal(queries, 1);
+  }
 });
