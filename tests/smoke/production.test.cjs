@@ -125,6 +125,9 @@ test(
     const dashboardHtml = await dashboard.text();
     assert.match(dashboardHtml, /Strecka/);
     assert.equal((await request('/api/admin/export')).status, 404);
+    const testPage = await request('/dashboard/admin/strecka-test');
+    assert.ok([200, 404].includes(testPage.status));
+    assert.doesNotMatch(await testPage.text(), /Testkonto med 100 kr/);
 
     const profile = await request('/dashboard/profile');
     assert.equal(profile.status, 200);

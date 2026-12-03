@@ -5,13 +5,21 @@ import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
 
-export function Strecka({ role }: { role: string }) {
+type Receipt = { id: string; test?: { amount: number; balance: number; purchaseMs: number } };
+
+export function Strecka({
+  role,
+  testPurchaseAction,
+}: {
+  role: string;
+  testPurchaseAction?: (amount: number, id: string) => Promise<Receipt>;
+}) {
   const router = useRouter();
   const [showConfirmation, setShowConfirmation] = useState(false);
   const [amount, setAmount] = useState<number | ''>(1);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [confirmed, setConfirmed] = useState(false);
+  const [confirmation, setConfirmation] = useState<string | null>(null);
   const [retry, setRetry] = useState(false);
   const submitting = useRef(false);
   const pending = useRef<{ id: string; amount: number } | null>(null);
@@ -31,22 +39,32 @@ export function Strecka({ role }: { role: string }) {
     try {
       const purchase = pending.current ?? { id: crypto.randomUUID(), amount: requestedAmount };
       pending.current = purchase;
-      const receipt = await strecka(purchase.amount, purchase.id);
+      const receipt: Receipt = testPurchaseAction
+        ? await testPurchaseAction(purchase.amount, purchase.id)
+        : await strecka(purchase.amount, purchase.id);
       if (receipt.id !== purchase.id) throw new Error('Unexpected purchase receipt');
       pending.current = null;
       setRetry(false);
       setShowConfirmation(false);
       setAmount(1);
-      setConfirmed(true);
+      setConfirmation(
+        receipt.test
+          ? `Test klart. ${receipt.test.amount} kr drogs från testkontot på ${receipt.test.purchaseMs} ms. Testsaldo efter köp: ${receipt.test.balance} kr.`
+          : 'Streckningen sparades.',
+      );
     } catch {
       setRetry(Boolean(pending.current));
-      setError('Kunde inte bekräfta köpet. Försök igen med samma köp.');
+      setError(
+        testPurchaseAction
+          ? 'Testet kunde inte bekräftas. Försök igen.'
+          : 'Kunde inte bekräfta köpet. Försök igen med samma köp.',
+      );
       return;
     } finally {
       submitting.current = false;
       setIsSubmitting(false);
     }
-    router.refresh();
+    if (!testPurchaseAction) router.refresh();
   };
 
   if (role === 'Killing' || role === 'Inaktiv' || role === 'Utesluten') {
@@ -56,7 +74,7 @@ export function Strecka({ role }: { role: string }) {
   const handleButtonClick = (e: React.MouseEvent) => {
     e.preventDefault();
     if (submitting.current) return;
-    setConfirmed(false);
+    setConfirmation(null);
     if (!pending.current) setError(null);
     setShowConfirmation(true);
   };
@@ -85,7 +103,9 @@ export function Strecka({ role }: { role: string }) {
           height={60}
           alt=""
         />
-        <span className="text-center text-lg">Strecka</span>
+        <span className="text-center text-lg">
+          {testPurchaseAction ? 'Teststrecka' : 'Strecka'}
+        </span>
         <Image
           src={can}
           className="h-10 w-10 sm:h-[60px] sm:w-[60px]"
@@ -95,7 +115,7 @@ export function Strecka({ role }: { role: string }) {
         />
       </button>
 
-      {confirmed && <output className="block text-center text-sm">Streckningen sparades.</output>}
+      {confirmation && <output className="block text-center text-sm">{confirmation}</output>}
 
       {/* Confirmation Modal with Form */}
       {showConfirmation && (
@@ -104,7 +124,9 @@ export function Strecka({ role }: { role: string }) {
             disabled={isSubmitting}
             className="max-h-[calc(100dvh-2rem)] w-full min-w-0 max-w-sm overflow-y-auto rounded-lg bg-surface-light p-6 shadow-lg dark:bg-surface-dark"
           >
-            <h3 className="mb-4 text-lg font-bold">Bekräfta streckning</h3>
+            <h3 className="mb-4 text-lg font-bold">
+              {testPurchaseAction ? 'Bekräfta test' : 'Bekräfta streckning'}
+            </h3>
 
             {error && (
               <p role="alert" className="mb-4 text-red-600 dark:text-red-400">
@@ -164,7 +186,9 @@ export function Strecka({ role }: { role: string }) {
               <p className="mb-6">
                 {amount === ''
                   ? 'Ange antal streck för att fortsätta.'
-                  : `Är du säker på att du vill strecka ${amount === 777 ? 7 : amount} gång(er)?`}
+                  : testPurchaseAction
+                    ? `Testa ${amount === 777 ? 7 : amount} streck på testkontot?`
+                    : `Är du säker på att du vill strecka ${amount === 777 ? 7 : amount} gång(er)?`}
               </p>
 
               <div className="flex justify-end space-x-3">

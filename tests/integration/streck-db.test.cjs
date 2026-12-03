@@ -139,3 +139,38 @@ test('ineligible accounts and invalid prices cannot charge', async () => {
   await assert.rejects(buy(1, randomUUID()), /not recorded/);
   assert.equal(await ledger(), '100');
 });
+
+test('the sandbox replays the purchase on temporary tables and rolls back before returning', async () => {
+  await reset(250, 40);
+  const { load, purchase } = loadStreckAction;
+  const { runStreckSandbox } = load('streck-sandbox', { './streck-purchase': purchase });
+  const id = randomUUID();
+  const statements = [];
+  let calls = 0;
+  // Capture the same statements and bindings used on the live connection, then execute
+  // the transcript on one PostgreSQL connection. Assert PostgreSQL's actual readbacks.
+  const client = {
+    async query(statement) {
+      statements.push(statement);
+    },
+    async sql(parts, ...values) {
+      const number = ++calls;
+      const query = parts.reduce((sql, part, index) => sql + (index ? `$${index}` : '') + part, '');
+      statements.push(
+        `PREPARE sandbox_${number} AS ${query}; EXECUTE sandbox_${number}(${values.map(literal).join(',')});`,
+      );
+      if (number === 2) return { rows: [] };
+      if (number === 4) return { rows: [{ amount: 20, balance: 80, receipts: 1 }] };
+      return { rows: [{ id }] };
+    },
+  };
+  const mockReceipt = await runStreckSandbox(client, 1, id);
+  assert.equal(mockReceipt.id, id);
+  assert.equal(statements.at(-1), 'ROLLBACK');
+  const output = await psql(`${statements.map((s) => `${s};`).join('\n')}
+    SELECT to_regclass('pg_temp.users') IS NULL;
+    SELECT balance FROM users;
+    SELECT COUNT(*) FROM streck;
+  `);
+  assert.equal(output, `${id}\n${id}\n20|80|1\nt\n250\n0`);
+});
