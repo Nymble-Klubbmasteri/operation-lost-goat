@@ -1,15 +1,28 @@
 const assert = require('node:assert/strict');
-const { spawn } = require('node:child_process');
+const { execFile, spawn } = require('node:child_process');
 const { randomUUID } = require('node:crypto');
-const { readFileSync } = require('node:fs');
 const { before, test } = require('node:test');
+const { promisify } = require('node:util');
 const loadStreckAction = require('../streck-action.cjs');
 
 const container = process.env.STRECK_TEST_CONTAINER;
 assert.ok(container, 'Set STRECK_TEST_CONTAINER to a disposable PostgreSQL container');
+assert.ok(
+  process.env.STRECK_TEST_DATABASE_URL,
+  'Set STRECK_TEST_DATABASE_URL to its published port',
+);
 const schema = `streck_test_${randomUUID().replaceAll('-', '')}`;
+const migrationUrl = new URL(process.env.STRECK_TEST_DATABASE_URL);
+migrationUrl.searchParams.set('search_path', schema);
 const userId = randomUUID();
 let sessionVersion = 0;
+const runCommand = promisify(execFile);
+
+function dbmate(...args) {
+  return runCommand('pnpm', args, {
+    env: { ...process.env, MIGRATION_DATABASE_URL: migrationUrl.href },
+  });
+}
 
 function psql(sql) {
   return new Promise((resolve, reject) => {
@@ -55,9 +68,14 @@ before(async () => {
     CREATE TABLE streck (id uuid PRIMARY KEY, user_id uuid NOT NULL REFERENCES users, amount integer NOT NULL, num_streck integer NOT NULL);
     INSERT INTO users VALUES ('${userId}', 0, 'Marskalk', 'first-fixture-hash');
   `);
-  const migration = readFileSync('migrations/001-session-version.sql', 'utf8');
-  await psql(migration);
-  await psql(migration);
+  await assert.rejects(dbmate('db:status', '--exit-code'), {
+    code: 1,
+    stdout: /\[ \].*001_session_version\.sql/,
+  });
+  const runs = await Promise.all([dbmate('db:migrate'), dbmate('db:migrate')]);
+  assert.equal(runs.filter(({ stdout }) => stdout.includes('Applying:')).length, 1);
+  assert.equal(await psql('SELECT version FROM schema_migrations'), '001');
+  await dbmate('db:status', '--exit-code');
 });
 
 async function reset(balance, price, role = 'Marskalk') {

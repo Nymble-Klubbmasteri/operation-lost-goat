@@ -1,4 +1,4 @@
-BEGIN;
+-- migrate:up
 
 ALTER TABLE users ADD COLUMN IF NOT EXISTS session_version integer NOT NULL DEFAULT 0;
 
@@ -20,4 +20,9 @@ FOR EACH ROW
 WHEN (OLD.password IS DISTINCT FROM NEW.password)
 EXECUTE FUNCTION bump_session_version_on_password_change();
 
-COMMIT;
+-- migrate:down
+DO $$
+BEGIN
+  RAISE EXCEPTION 'Leave session versions in place to preserve password revocation history.';
+END;
+$$;

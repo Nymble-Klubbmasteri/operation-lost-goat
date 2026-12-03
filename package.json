@@ -8,6 +8,8 @@
     "start": "next start",
     "lint": "oxlint --deny-warnings .",
     "seed": "node -r dotenv/config ./seed.js",
+    "db:status": "dbmate --env MIGRATION_DATABASE_URL --migrations-dir migrations status --strict",
+    "db:migrate": "dbmate --env MIGRATION_DATABASE_URL --migrations-dir migrations --no-dump-schema --migration-lock migrate --strict",
     "lint:fix": "oxlint --fix .",
     "format": "oxfmt --write .",
     "format:check": "oxfmt --check .",
@@ -42,6 +44,7 @@
     "@types/node": "^24",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "dbmate": "2.38.2",
     "dotenv": "^17.0.0",
     "oxfmt": "0.81.0",
     "oxlint": "1.96.0"
