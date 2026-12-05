@@ -1,15 +1,7 @@
-import { fetchFilteredItems } from '@/app/lib/data';
+import type { Item } from '@/app/lib/definitions';
 import { itemTypeToString } from '@/app/lib/utils';
 
-export default async function Table({
-  query,
-  currentPage,
-}: {
-  query: string;
-  currentPage: number;
-}) {
-  const items = await fetchFilteredItems(query, currentPage);
-
+export default function Table({ items }: { items: Item[] }) {
   return (
     <div className="mt-6 flow-root">
       <div className="inline-block min-w-full align-middle">
@@ -35,7 +27,7 @@ export default async function Table({
               </tr>
             </thead>
             <tbody>
-              {items?.map((item) => (
+              {items.map((item) => (
                 <tr
                   key={item.id}
                   className="w-full border-b py-3 text-sm last-of-type:border-none [&:first-child>td:first-child]:rounded-tl-lg [&:first-child>td:last-child]:rounded-tr-lg [&:last-child>td:first-child]:rounded-bl-lg [&:last-child>td:last-child]:rounded-br-lg [&>td]:bg-white [&>td]:dark:bg-gray-800"
