@@ -6,30 +6,28 @@ import { canViewRestrictedEvents } from './event-visibility';
 
 const PAGE_SIZE = 7;
 
-const decodeEventSearch = Schema.decodeUnknownEffect(
-  Schema.Struct({
-    query: Schema.String.pipe(Schema.catchDecoding(() => Effect.succeedSome(''))),
-    page: Schema.NumberFromString.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(1)).pipe(
-      Schema.catchDecoding(() => Effect.succeedSome(1)),
-    ),
-    sort: Schema.Literals(['name', 'date']).pipe(
-      Schema.catchDecoding(() => Effect.succeedSome('date')),
-    ),
-    order: Schema.Literals(['ASC', 'DESC']).pipe(
-      Schema.catchDecoding(() => Effect.succeedSome('ASC')),
-    ),
-  }),
-);
+const EventSearch = Schema.Struct({
+  query: Schema.String.pipe(Schema.catchDecoding(() => Effect.succeedSome(''))),
+  page: Schema.NumberFromString.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(1)).pipe(
+    Schema.catchDecoding(() => Effect.succeedSome(1)),
+  ),
+  sort: Schema.Literals(['name', 'date']).pipe(
+    Schema.catchDecoding(() => Effect.succeedSome('date')),
+  ),
+  order: Schema.Literals(['ASC', 'DESC']).pipe(
+    Schema.catchDecoding(() => Effect.succeedSome('ASC')),
+  ),
+});
+const decodeEventSearch = Schema.decodeUnknownEffect(EventSearch);
 
 // PostgreSQL returns COUNT(*) as an int8 string. Some drivers decode it to a number.
-const decodeCount = Schema.decodeUnknownEffect(
-  Schema.Struct({
-    count: Schema.Union([
-      Schema.Int,
-      Schema.String.check(Schema.isPattern(/^\d+$/)).pipe(Schema.decodeTo(Schema.NumberFromString)),
-    ]).check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0)),
-  }),
-);
+const EventCount = Schema.Struct({
+  count: Schema.Union([
+    Schema.Int,
+    Schema.String.check(Schema.isPattern(/^\d+$/)).pipe(Schema.decodeTo(Schema.NumberFromString)),
+  ]).check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0)),
+});
+const decodeCount = Schema.decodeUnknownEffect(EventCount);
 
 class EventListReadError extends Data.TaggedError('EventListReadError')<{
   step: 'count' | 'rows';

@@ -153,6 +153,7 @@ function profileSave({ failUpload = false } = {}) {
     './event-visibility': {},
     './data': {},
     './utils': {},
+    './event-editor': {},
     './gcs': {
       getGCSClient: () => ({
         bucket: () => ({

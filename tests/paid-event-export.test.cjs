@@ -4,6 +4,14 @@ const { test } = require('node:test');
 const vm = require('node:vm');
 const ts = require('typescript');
 
+const calendarDate = {};
+vm.runInNewContext(
+  ts.transpileModule(readFileSync('app/lib/calendar-date.ts', 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText,
+  { exports: calendarDate, require },
+);
+
 const source = ts.transpileModule(readFileSync('app/api/admin/export/route.ts', 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
@@ -21,6 +29,7 @@ function exportRequest(session, fetchPaidEvents, query = {}) {
       if (name === 'effect') return require('effect');
       if (name === '@/auth') return { auth: async () => session };
       if (name === '@/app/lib/data') return { fetchPaidEventsForExport: fetchPaidEvents };
+      if (name === '@/app/lib/calendar-date') return calendarDate;
       throw new Error(`Unexpected import: ${name}`);
     },
   });
