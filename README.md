@@ -21,17 +21,27 @@ This project uses [`next/font`](https://nextjs.org/docs/basic-features/font-opti
 
 Use Node.js 24 and install the locked dependencies with `npm ci`.
 
-| Command                | Purpose                                                                    |
-| ---------------------- | -------------------------------------------------------------------------- |
-| `npm run lint`         | Run Oxlint; warnings fail the check.                                       |
-| `npm run lint:fix`     | Apply safe lint fixes.                                                     |
-| `npm run format`       | Format supported files with Oxfmt, including Tailwind class sorting.       |
-| `npm run format:check` | Check formatting without changing files.                                   |
-| `npm run typecheck`    | Run TypeScript checks without requiring a build or production credentials. |
-| `npm test`             | Run the regression tests with mocked saves and database calls.             |
-| `npm run check`        | Run lint, formatting, type checks and tests.                               |
+| Command                    | Purpose                                                                    |
+| -------------------------- | -------------------------------------------------------------------------- |
+| `npm run lint`             | Run Oxlint; warnings fail the check.                                       |
+| `npm run lint:fix`         | Apply safe lint fixes.                                                     |
+| `npm run format`           | Format supported files with Oxfmt, including Tailwind class sorting.       |
+| `npm run format:check`     | Check formatting without changing files.                                   |
+| `npm run typecheck`        | Run TypeScript checks without requiring a build or production credentials. |
+| `npm test`                 | Run the TypeScript regression tests with local fixtures.                   |
+| `npm run check`            | Run lint, formatting, type checks and tests.                               |
+| `npm run test:smoke`       | Build and exercise the app with local fixtures.                            |
+| `npm run test:integration` | Run the PostgreSQL suites against a disposable Docker container.           |
 
-GitHub Actions runs `npm run check` for pull requests and pushes to `main`.
+GitHub Actions runs one quality job for pull requests and pushes to `main`.
+It uses one PostgreSQL service and one integration step. Add TypeScript test
+files under `tests/` for local fixtures or `tests/integration/` for behavior
+that needs PostgreSQL. Both are picked up by the existing commands.
+
+To run the PostgreSQL suite locally, start a disposable PostgreSQL 17 container
+and set `POSTGRES_TEST_CONTAINER` to its name or ID. Each suite uses its own
+temporary schema and drops it when the suite ends.
+
 `npm run build` runs Oxlint and the formatting check before building Next.js.
 A full build still requires the application environment variables.
 

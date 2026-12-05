@@ -49,15 +49,7 @@ jobs:
         run: npm test
       - name: Smoke test production build
         run: npm run test:smoke
-      - name: Verify catalogue reads in PostgreSQL
-        run: node --test tests/integration/item-catalogue.test.cjs
+      - name: Run PostgreSQL integration tests
+        run: npm run test:integration
         env:
-          CATALOGUE_TEST_CONTAINER: ${{ job.services.postgres.id }}
-      - name: Verify Strecka transactions in PostgreSQL
-        run: npm run test:streck-db
-        env:
-          STRECK_TEST_CONTAINER: ${{ job.services.postgres.id }}
-      - name: Verify admin Event writes in PostgreSQL
-        run: npm run test:event-db
-        env:
-          EVENT_TEST_CONTAINER: ${{ job.services.postgres.id }}
+          POSTGRES_TEST_CONTAINER: ${{ job.services.postgres.id }}

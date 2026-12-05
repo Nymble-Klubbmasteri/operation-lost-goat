@@ -1,7 +1,7 @@
-const assert = require('node:assert/strict');
-const { randomUUID } = require('node:crypto');
-const { test } = require('node:test');
-const loadStreckAction = require('./streck-action.cjs');
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { test } from 'node:test';
+import { loadStreckAction } from './streck-action.ts';
 
 const session = { user: { id: randomUUID() } };
 
@@ -9,7 +9,11 @@ test('unauthenticated or invalid purchases do not hit the database', async () =>
   let calls = 0;
   const sql = async () => calls++;
   await assert.rejects(loadStreckAction(async () => null, sql)(1, randomUUID()), /sign in/);
-  const buy = loadStreckAction(async () => session, sql);
+  // The action can receive untyped input from a stale or malformed form submission.
+  const buy = loadStreckAction(async () => session, sql) as (
+    amount: unknown,
+    id: string,
+  ) => Promise<{ id: string }>;
   for (const amount of [0, -1, 1.5, 1001, NaN, '777']) {
     await assert.rejects(buy(amount, randomUUID()), /Invalid streck purchase/);
   }
@@ -19,7 +23,7 @@ test('unauthenticated or invalid purchases do not hit the database', async () =>
 
 test('a normal purchase returns a receipt after one database query', async () => {
   const purchaseId = randomUUID();
-  const calls = [];
+  const calls: (string | number)[][] = [];
   const buy = loadStreckAction(
     async () => session,
     async (_query, ...values) => {

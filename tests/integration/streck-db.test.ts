@@ -1,65 +1,31 @@
-const assert = require('node:assert/strict');
-const { spawn } = require('node:child_process');
-const { randomUUID } = require('node:crypto');
-const { before, test } = require('node:test');
-const loadStreckAction = require('../streck-action.cjs');
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { test } from 'node:test';
+import { loadStreckAction } from '../streck-action.ts';
 
-const container = process.env.STRECK_TEST_CONTAINER;
-assert.ok(container, 'Set STRECK_TEST_CONTAINER to a disposable PostgreSQL container');
-const schema = `streck_test_${randomUUID().replaceAll('-', '')}`;
+import { postgresFixture, sqlLiteral } from './postgres.ts';
+
 const userId = randomUUID();
+const { psql, execute } = postgresFixture(`
+  CREATE TABLE users (id uuid PRIMARY KEY, balance integer NOT NULL, role text NOT NULL);
+  CREATE TABLE settings (key text PRIMARY KEY, value text);
+  CREATE TABLE streck (id uuid PRIMARY KEY, user_id uuid NOT NULL REFERENCES users, amount integer NOT NULL, num_streck integer NOT NULL);
+  INSERT INTO users VALUES ('${userId}', 0, 'Marskalk');
+`);
 
-function psql(sql) {
-  return new Promise((resolve, reject) => {
-    const process = spawn('docker', [
-      'exec',
-      '-i',
-      container,
-      'psql',
-      '-XAtq',
-      '-U',
-      'postgres',
-      '-v',
-      'ON_ERROR_STOP=1',
-    ]);
-    let output = '';
-    let error = '';
-    process.on('error', reject);
-    process.stdout.on('data', (data) => (output += data));
-    process.stderr.on('data', (data) => (error += data));
-    process.on('close', (code) => (code === 0 ? resolve(output.trim()) : reject(new Error(error))));
-    process.stdin.end(`SET search_path TO ${schema};\n${sql}\n`);
-  });
-}
-
-const literal = (value) => `'${String(value).replaceAll("'", "''")}'`;
 const buy = loadStreckAction(
   async () => ({ user: { id: userId } }),
   async (parts, ...values) => {
-    const query = parts.reduce((sql, part, index) => sql + (index ? `$${index}` : '') + part, '');
-    const result = await psql(
-      `PREPARE purchase AS ${query}; EXECUTE purchase(${values.map(literal).join(',')});`,
-    );
-    return { rows: result ? [{ id: result }] : [] };
+    const id = await execute(parts, ...values);
+    return { rows: id ? [{ id }] : [] };
   },
 );
 
-before(async () => {
-  await psql(`
-    CREATE SCHEMA ${schema};
-    SET search_path TO ${schema};
-    CREATE TABLE users (id uuid PRIMARY KEY, balance integer NOT NULL, role text NOT NULL);
-    CREATE TABLE settings (key text PRIMARY KEY, value text);
-    CREATE TABLE streck (id uuid PRIMARY KEY, user_id uuid NOT NULL REFERENCES users, amount integer NOT NULL, num_streck integer NOT NULL);
-    INSERT INTO users VALUES ('${userId}', 0, 'Marskalk');
-  `);
-});
-
-async function reset(balance, price, role = 'Marskalk') {
+async function reset(balance: number, price: number | string | undefined, role = 'Marskalk') {
   await psql(`
     TRUNCATE streck, settings;
-    UPDATE users SET balance = ${balance}, role = ${literal(role)};
-    ${price === undefined ? '' : `INSERT INTO settings VALUES ('streck_price', ${literal(price)});`}
+    UPDATE users SET balance = ${balance}, role = ${sqlLiteral(role)};
+    ${price === undefined ? '' : `INSERT INTO settings VALUES ('streck_price', ${sqlLiteral(price)});`}
   `);
 }
 const ledger = () =>
@@ -82,7 +48,7 @@ test('a seven-pack still costs 100 kr when the ordinary price is invalid', async
 });
 
 test('normal quantities retain pricing and the balance surcharge', async () => {
-  for (const [amount, balance, price, charge] of [
+  const cases: [amount: number, balance: number, price: number | undefined, charge: number][] = [
     [7, 1000, 20, 140],
     [7, -100, 20, 175],
     [7, 0, 20, 170],
@@ -91,7 +57,8 @@ test('normal quantities retain pricing and the balance surcharge', async () => {
     [1, -1, 30, 35],
     [776, 20000, 20, 15520],
     [778, 20000, 20, 15560],
-  ]) {
+  ];
+  for (const [amount, balance, price, charge] of cases) {
     await reset(balance, price);
     await buy(amount, randomUUID());
     assert.equal(await ledger(), `${balance - charge}\n${charge}|${amount}`);

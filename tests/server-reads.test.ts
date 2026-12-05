@@ -1,19 +1,20 @@
-const assert = require('node:assert/strict');
-const { readFileSync } = require('node:fs');
-const { test } = require('node:test');
-const vm = require('node:vm');
-const ts = require('typescript');
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import vm from 'node:vm';
+import * as jsxRuntime from 'react/jsx-runtime';
+import ts from 'typescript';
 
-function load(source, dependencies) {
-  const exports = {};
+function load<Exports>(source: string, dependencies: Record<string, unknown>) {
+  const exports = {} as Exports;
   vm.runInNewContext(
     ts.transpileModule(source, {
       compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
     }).outputText,
     {
       exports,
-      require(name) {
-        if (name === 'react/jsx-runtime') return require(name);
+      require(name: string) {
+        if (name === 'react/jsx-runtime') return jsxRuntime;
         if (name in dependencies) return dependencies[name];
         throw new Error(`Unexpected import: ${name}`);
       },
@@ -23,18 +24,20 @@ function load(source, dependencies) {
   return exports;
 }
 
-function namesLookup(query) {
+function namesLookup(
+  query: (statement: string, values: unknown[]) => Promise<{ rows: unknown[] }>,
+) {
   const source = readFileSync('app/lib/data.ts', 'utf8');
   const start = source.indexOf('export async function fetchUserNamesByIDs(');
   const end = source.indexOf('\nexport ', start + 1);
-  return load(
+  return load<typeof import('../app/lib/data')>(
     `import { sql } from 'db'; import { noStore } from 'cache';\n${source.slice(start, end)}`,
     { db: { sql: { query } }, cache: { noStore() {} } },
   ).fetchUserNamesByIDs;
 }
 
 test('event names use one bound query and preserve order, duplicates and missing-user behavior', async () => {
-  const calls = [];
+  const calls: { statement: string; values: unknown[] }[] = [];
   const lookup = namesLookup(async (statement, values) => {
     calls.push({ statement, values });
     return {
@@ -72,13 +75,13 @@ test('empty event rosters skip the database and lookup failures retain the empty
 });
 
 // Keep reads unresolved: a sequential await cannot start the remaining reads and fails these checks.
-function deferredReads(values) {
-  const calls = [];
-  const release = [];
+function deferredReads(values: Record<string, unknown>) {
+  const calls: { name: string; args: unknown[] }[] = [];
+  const release: (() => void)[] = [];
   const data = Object.fromEntries(
     Object.entries(values).map(([name, value]) => [
       name,
-      (...args) => {
+      (...args: unknown[]) => {
         calls.push({ name, args });
         return new Promise((resolve) => release.push(() => resolve(value)));
       },
@@ -87,7 +90,11 @@ function deferredReads(values) {
   return { data, calls, release: () => release.forEach((resolve) => resolve()) };
 }
 
-for (const [file, values, props] of [
+const dashboardReads: [
+  file: string,
+  values: Record<string, unknown>,
+  props: Record<string, string>,
+][] = [
   [
     'saldo',
     {
@@ -107,12 +114,16 @@ for (const [file, values, props] of [
     {},
   ],
   ['top-list-year', { getTopListByYear: [], countAllStreck: { streck_count: 0 } }, {}],
-]) {
+];
+for (const [file, values, props] of dashboardReads) {
   test(`${file} starts independent reads before waiting for any result`, async () => {
     const h = deferredReads(values);
-    const component = load(readFileSync(`app/ui/dashboard/${file}.tsx`, 'utf8'), {
-      '@/app/lib/data': h.data,
-    }).default;
+    const component = load<{ default: (props: Record<string, unknown>) => Promise<unknown> }>(
+      readFileSync(`app/ui/dashboard/${file}.tsx`, 'utf8'),
+      {
+        '@/app/lib/data': h.data,
+      },
+    ).default;
     const rendering = component(props);
     assert.deepEqual(
       h.calls.map(({ name }) => name),
@@ -134,9 +145,12 @@ for (const [file, values, props] of [
 
 test('roles without a balance panel do not trigger unused account queries', async () => {
   const h = deferredReads({ fetchBalanceByID: {}, getNumStreckUser: {}, getSwishNumber: {} });
-  const component = load(readFileSync('app/ui/dashboard/saldo.tsx', 'utf8'), {
-    '@/app/lib/data': h.data,
-  }).default;
+  const component = load<{ default: (props: Record<string, unknown>) => Promise<unknown> }>(
+    readFileSync('app/ui/dashboard/saldo.tsx', 'utf8'),
+    {
+      '@/app/lib/data': h.data,
+    },
+  ).default;
   for (const role of ['Killing', 'Inaktiv', 'Utesluten']) {
     assert.ok(await component({ id: 'member', role }));
   }
@@ -145,25 +159,28 @@ test('roles without a balance panel do not trigger unused account queries', asyn
 
 test('event worker, reserve and picklist reads start together', async () => {
   const h = deferredReads({ fetchUserNamesByIDs: [], fetchPicklist: [] });
-  const component = load(readFileSync('app/ui/events/see-event.tsx', 'utf8'), {
-    '@/app/lib/data': h.data,
-    'next/link': { default: 'a' },
-    '@heroicons/react/24/outline': Object.fromEntries(
-      ['UsersIcon', 'CalendarIcon', 'ClockIcon', 'HomeIcon', 'CurrencyDollarIcon'].map((name) => [
-        name,
-        'svg',
-      ]),
-    ),
-    './buttons': { Remove: 'button', ReportOnEventText: 'button', SignUp: 'button' },
-    '@/app/lib/utils': {
-      eventWorkStartDateTime: () => new Date('2100-01-01'),
-      formatDateToLocal: () => '1 januari',
-      eventTypeToString: () => 'Event',
-      eventIsReportable: () => false,
+  const component = load<{ default: (props: Record<string, unknown>) => Promise<unknown> }>(
+    readFileSync('app/ui/events/see-event.tsx', 'utf8'),
+    {
+      '@/app/lib/data': h.data,
+      'next/link': { default: 'a' },
+      '@heroicons/react/24/outline': Object.fromEntries(
+        ['UsersIcon', 'CalendarIcon', 'ClockIcon', 'HomeIcon', 'CurrencyDollarIcon'].map((name) => [
+          name,
+          'svg',
+        ]),
+      ),
+      './buttons': { Remove: 'button', ReportOnEventText: 'button', SignUp: 'button' },
+      '@/app/lib/utils': {
+        eventWorkStartDateTime: () => new Date('2100-01-01'),
+        formatDateToLocal: () => '1 januari',
+        eventTypeToString: () => 'Event',
+        eventIsReportable: () => false,
+      },
+      '@/app/ui/breadcrumbs': { default: 'nav' },
+      '../picklist/table': { default: 'table' },
     },
-    '@/app/ui/breadcrumbs': { default: 'nav' },
-    '../picklist/table': { default: 'table' },
-  }).default;
+  ).default;
   const workers = ['a'];
   const reserves = ['b'];
   const rendering = component({ event: { id: 'event', workers, reserves }, user_id: 'a' });

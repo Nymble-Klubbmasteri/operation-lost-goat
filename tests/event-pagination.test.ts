@@ -1,13 +1,13 @@
-const assert = require('node:assert/strict');
-const { readFileSync } = require('node:fs');
-const { DatabaseSync } = require('node:sqlite');
-const { test } = require('node:test');
-const vm = require('node:vm');
-const ts = require('typescript');
-const effect = require('effect');
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
+import { test } from 'node:test';
+import vm from 'node:vm';
+import ts from 'typescript';
+import * as effect from 'effect';
 
-function load(path, dependencies = {}) {
-  const exports = {};
+function load<Exports>(path: string, dependencies: Record<string, unknown> = {}) {
+  const exports = {} as Exports;
   const compiled = ts.transpileModule(readFileSync(path, 'utf8'), {
     compilerOptions: {
       module: ts.ModuleKind.CommonJS,
@@ -21,7 +21,7 @@ function load(path, dependencies = {}) {
     Date,
     Number,
     URLSearchParams,
-    require: (name) => {
+    require: (name: string) => {
       assert.ok(name in dependencies, `Unexpected dependency: ${name}`);
       return dependencies[name];
     },
@@ -30,8 +30,11 @@ function load(path, dependencies = {}) {
 }
 const visibility = load('app/lib/event-visibility.ts');
 
-function eventReader(query) {
-  return load('app/lib/event-list.ts', {
+type QueryValue = SQLInputValue | boolean;
+type Query = (statement: string, values: QueryValue[]) => Promise<{ rows: unknown[] }>;
+
+function eventReader(query: Query) {
+  return load<typeof import('../app/lib/event-list')>('app/lib/event-list.ts', {
     '@vercel/postgres': { sql: { query } },
     'next/cache': { unstable_noStore() {} },
     './event-visibility': visibility,
@@ -50,8 +53,8 @@ function fixture() {
   for (let i = 0; i < 7; i++) insert.run(`private-${i}`, 'A restricted', '2099-01-01', 3);
   for (let i = 0; i < 9; i++) insert.run(`public-${i}`, 'B Public & fest', '2099-01-02', 1);
   insert.run('null-type', 'C public', '2099-01-03', null);
-  const queries = [];
-  const query = async (statement, values) => {
+  const queries: { statement: string; values: QueryValue[] }[] = [];
+  const query: Query = async (statement, values) => {
     queries.push({ statement, values });
     const bindings = Object.fromEntries(
       values.map((value, i) => [String(i + 1), typeof value === 'boolean' ? Number(value) : value]),
@@ -67,14 +70,14 @@ function fixture() {
         .all(bindings),
     };
   };
-  const sql = (parts, ...values) =>
+  const sql = (parts: TemplateStringsArray, ...values: QueryValue[]) =>
     query(
       parts.reduce((result, part, i) => result + (i ? `$${i}` : '') + part, ''),
       values,
     );
   sql.query = query;
   const loadVisibleEvents = eventReader(query);
-  const readEvents = (query, page, role, sort = 'date', order = 'ASC') =>
+  const readEvents = (query: string, page: number, role: string, sort = 'date', order = 'ASC') =>
     effect.Effect.runPromise(
       loadVisibleEvents(new URLSearchParams({ query, page: String(page), sort, order }), role),
     );
@@ -161,7 +164,7 @@ test('stale and invalid pages clamp; empty searches have no phantom pages', asyn
 test('admin count preserves all history and restricted events', async () => {
   const { db, sql } = fixture();
   try {
-    const data = load('app/lib/data.ts', {
+    const data = load<typeof import('../app/lib/data')>('app/lib/data.ts', {
       '@vercel/postgres': { sql },
       'next/cache': { unstable_noStore() {} },
     });
@@ -177,17 +180,22 @@ test('untrusted search is bound and sort/direction use allowlists', async () => 
     await readEvents("' OR true --", 1, 'Qnekt');
     assert.ok(!queries[0].statement.includes("' OR true --"));
     await readEvents('', 1, 'Qnekt', 'name; DROP TABLE events', 'DESC; DROP TABLE events');
-    assert.match(queries.at(-1).statement, /ORDER BY events.date ASC, events.id ASC/);
+    assert.match(queries.at(-1)?.statement ?? '', /ORDER BY events.date ASC, events.id ASC/);
   } finally {
     db.close();
   }
 });
 
-const jsx = { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) };
-function detail(role, type) {
+const element = (type: unknown, props: unknown) => ({ type, props });
+const jsx = { jsx: element, jsxs: element };
+function detail(role: string, type: number) {
   let userFetches = 0;
   const event = { id: 'event-1', type };
-  const page = load('app/dashboard/events/[id]/see/page.tsx', {
+  const page = load<{
+    default: (props: { params: Promise<{ id: string }> }) => Promise<{
+      props: { children: { props: { event: typeof event } } };
+    }>;
+  }>('app/dashboard/events/[id]/see/page.tsx', {
     'react/jsx-runtime': jsx,
     '@/app/lib/data': {
       fetchEventById: async () => event,
@@ -216,7 +224,7 @@ test('direct detail URL denies restricted events before loading user data', asyn
     ['Marskalk', 3],
     ['WraQ', 3],
     ['Qnekt', 1],
-  ]) {
+  ] as const) {
     const allowed = detail(role, type);
     const result = await allowed.page({ params: Promise.resolve({ id: 'event-1' }) });
     assert.equal(result.props.children.props.event, allowed.event);
@@ -241,27 +249,35 @@ test('the existing 24-hour cutoff includes recent events but excludes older ones
   }
 });
 
-function eventList(loadVisibleEvents, session = { user: { id: 'user-1', role: 'Qnekt' } }) {
-  return load('app/dashboard/events/page.tsx', {
-    'react/jsx-runtime': jsx,
-    react: { Suspense: 'Suspense' },
-    effect,
-    '@/app/ui/pagination': { default: 'Pagination' },
-    '@/app/ui/search': { default: 'Search' },
-    '@/app/ui/events/table': { default: 'Table' },
-    '@/app/ui/skeletons': { EventsTableSkeleton: 'Skeleton' },
-    '@/app/ui/breadcrumbs': { default: 'Breadcrumbs' },
-    '@/app/lib/event-list': { loadVisibleEvents },
-    'next/navigation': {
-      notFound() {
-        throw new Error('NOT_FOUND');
+function eventList(
+  loadVisibleEvents: typeof import('../app/lib/event-list').loadVisibleEvents,
+  session: { user: { id: string; role?: string } } = { user: { id: 'user-1', role: 'Qnekt' } },
+) {
+  const { default: page } = load<typeof import('../app/dashboard/events/page')>(
+    'app/dashboard/events/page.tsx',
+    {
+      'react/jsx-runtime': jsx,
+      react: { Suspense: 'Suspense' },
+      effect,
+      '@/app/ui/pagination': { default: 'Pagination' },
+      '@/app/ui/search': { default: 'Search' },
+      '@/app/ui/events/table': { default: 'Table' },
+      '@/app/ui/skeletons': { EventsTableSkeleton: 'Skeleton' },
+      '@/app/ui/breadcrumbs': { default: 'Breadcrumbs' },
+      '@/app/lib/event-list': { loadVisibleEvents },
+      'next/navigation': {
+        notFound() {
+          throw new Error('NOT_FOUND');
+        },
+        redirect(url: string) {
+          throw new Error(url);
+        },
       },
-      redirect(url) {
-        throw new Error(url);
-      },
+      '@/auth': { auth: async () => session },
     },
-    '@/auth': { auth: async () => session },
-  }).default;
+  );
+  return (props: Pick<PageProps<'/dashboard/events'>, 'searchParams'>) =>
+    page({ ...props, params: Promise.resolve({}) });
 }
 
 test('stale page URLs redirect with search and sorting preserved', async () => {
@@ -344,6 +360,7 @@ for (const step of ['count', 'rows']) {
       }),
     );
     await assert.rejects(page({ searchParams: Promise.resolve({}) }), (error) => {
+      assert.ok(error instanceof Error && '_tag' in error && 'step' in error);
       assert.equal(error._tag, 'EventListReadError');
       assert.equal(error.step, step);
       assert.equal(error.cause, cause);
@@ -367,8 +384,10 @@ test('a missing or invalid database count fails before loading the event rows', 
       }),
     );
     await assert.rejects(page({ searchParams: Promise.resolve({}) }), (error) => {
+      assert.ok(error instanceof Error && '_tag' in error && 'step' in error);
       assert.equal(error._tag, 'EventListReadError');
       assert.equal(error.step, 'count');
+      assert.ok(error.cause instanceof Error && '_tag' in error.cause);
       assert.equal(error.cause._tag, 'SchemaError');
       return true;
     });
