@@ -53,3 +53,7 @@ jobs:
         run: npm run test:streck-db
         env:
           STRECK_TEST_CONTAINER: ${{ job.services.postgres.id }}
+      - name: Verify admin Event writes in PostgreSQL
+        run: npm run test:event-db
+        env:
+          EVENT_TEST_CONTAINER: ${{ job.services.postgres.id }}
