@@ -1,14 +1,18 @@
-const assert = require('node:assert/strict');
-const { spawn, spawnSync } = require('node:child_process');
-const { join } = require('node:path');
-const { test } = require('node:test');
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
+import { test, type TestContext } from 'node:test';
+import sharp from 'sharp';
 
-const root = join(__dirname, '../..');
-const next = require.resolve('next/dist/bin/next');
+const directory = import.meta.dirname;
+const root = join(directory, '../..');
+const next = createRequire(import.meta.url).resolve('next/dist/bin/next');
 const env = {
   PATH: process.env.PATH,
-  NODE_OPTIONS: `--require="${join(__dirname, 'database.cjs')}"`,
-  NEXT_FONT_GOOGLE_MOCKED_RESPONSES: join(__dirname, 'fonts.cjs'),
+  NODE_ENV: 'production' as const,
+  NODE_OPTIONS: `--require="${join(directory, 'database.cjs')}"`,
+  NEXT_FONT_GOOGLE_MOCKED_RESPONSES: join(directory, 'fonts.cjs'),
   NEXT_TELEMETRY_DISABLED: '1',
   POSTGRES_URL:
     'postgresql://fixture:fixture@nkm-fixture-pooler.example.test/fixture?sslmode=require',
@@ -18,12 +22,19 @@ const env = {
   GCS_BUCKET_NAME: 'nkm-fixture',
 };
 
-function decodeAttribute(value) {
-  const entities = { amp: '&', quot: '"', apos: "'", '#x27': "'", lt: '<', gt: '>' };
+function decodeAttribute(value: string) {
+  const entities: Record<string, string> = {
+    amp: '&',
+    quot: '"',
+    apos: "'",
+    '#x27': "'",
+    lt: '<',
+    gt: '>',
+  };
   return value.replace(/&([^;]+);/g, (original, entity) => entities[entity] ?? original);
 }
 
-function actionForm(html, marker) {
+function actionForm(html: string, marker: string) {
   const form = html.match(/<form\b[\s\S]*?<\/form>/g)?.find((item) => item.includes(marker));
   assert.ok(form, `Expected a rendered form containing ${marker}`);
   const fields = new FormData();
@@ -35,7 +46,7 @@ function actionForm(html, marker) {
   return fields;
 }
 
-async function startServer(t) {
+async function startServer(t: TestContext) {
   const server = spawn(
     process.execPath,
     [next, 'start', '--hostname', '127.0.0.1', '--port', '0'],
@@ -51,7 +62,7 @@ async function startServer(t) {
     server.kill();
     if (!passed) t.diagnostic(output);
   });
-  const origin = await new Promise((resolve, reject) => {
+  const origin = await new Promise<string>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('Next did not start in time')), 10_000);
     server.once('error', reject);
     server.once('exit', (code) => reject(new Error(`Next exited with code ${code}`)));
@@ -70,7 +81,7 @@ async function startServer(t) {
 }
 
 test(
-  'production build supports sign-in, profile changes, image optimization and sign-out',
+  'production build supports authenticated pages, profile changes, image optimization and sign-out',
   { timeout: 120_000 },
   async (t) => {
     const build = spawnSync(process.execPath, [next, 'build'], {
@@ -83,9 +94,9 @@ test(
     assert.equal(build.status, 0, build.stdout + build.stderr);
     const server = await startServer(t);
     let session = '';
-    async function request(path, body) {
-      const headers = { origin: server.origin };
-      if (session) headers.cookie = session;
+    async function request(path: string, body?: FormData) {
+      const headers = new Headers({ origin: server.origin });
+      if (session) headers.set('cookie', session);
       const response = await fetch(server.origin + path, {
         body,
         method: body ? 'POST' : 'GET',
@@ -105,7 +116,9 @@ test(
 
     const anonymous = await request('/dashboard');
     assert.equal(anonymous.status, 307);
-    assert.equal(new URL(anonymous.headers.get('location'), server.origin).pathname, '/login');
+    const loginLocation = anonymous.headers.get('location');
+    assert.ok(loginLocation);
+    assert.equal(new URL(loginLocation, server.origin).pathname, '/login');
 
     const login = await request('/login');
     assert.equal(login.status, 200);
@@ -125,6 +138,10 @@ test(
     const dashboardHtml = await dashboard.text();
     assert.match(dashboardHtml, /Strecka/);
     assert.equal((await request('/api/admin/export')).status, 404);
+
+    const catalogue = await request('/dashboard/items?query=fixture');
+    assert.equal(catalogue.status, 200);
+    assert.match(await catalogue.text(), /Fixture Soda/);
 
     const profile = await request('/dashboard/profile');
     assert.equal(profile.status, 200);
@@ -146,20 +163,25 @@ test(
     assert.equal(saved.status, 200);
     // Verify the visible confirmation as it arrives, then verify the persisted read below.
     let savedHtml = '';
-    for await (const chunk of saved.body) {
-      savedHtml += Buffer.from(chunk).toString();
-      if (savedHtml.includes('Profilen uppdaterades!')) break;
+    assert.ok(saved.body);
+    const reader = saved.body.getReader();
+    const decoder = new TextDecoder();
+    try {
+      while (!savedHtml.includes('Profilen uppdaterades!')) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        savedHtml += decoder.decode(value, { stream: true });
+      }
+    } finally {
+      await reader.cancel();
     }
     assert.match(savedHtml, /Profilen uppdaterades!/);
     assert.match(await (await request('/dashboard/profile')).text(), /Fixture Updated/);
 
     const image = await request('/_next/image?url=%2Fnkm%2Fskold.png&w=128&q=75');
     assert.equal(image.status, 200);
-    assert.match(image.headers.get('content-type'), /^image\//);
-    assert.equal(
-      (await require('sharp')(Buffer.from(await image.arrayBuffer())).metadata()).width,
-      128,
-    );
+    assert.match(image.headers.get('content-type') ?? '', /^image\//);
+    assert.equal((await sharp(Buffer.from(await image.arrayBuffer())).metadata()).width, 128);
 
     const logout = actionForm(dashboardHtml, '$ACTION_ID_');
     assert.equal((await request('/dashboard', logout)).status, 303);

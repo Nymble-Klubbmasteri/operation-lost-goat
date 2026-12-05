@@ -27,6 +27,15 @@ function queryRows(query, params) {
   if (/users.balance/i.test(query)) return [{ balance: member.balance }];
   if (/average_streck_per_day/i.test(query)) return [{ average_streck_per_day: '0' }];
   if (/SUM\(num_streck\)/i.test(query)) return [{ streck_count: '0' }];
+  if (/WITH matching AS NOT MATERIALIZED/i.test(query)) {
+    return [
+      {
+        current_page: '1',
+        total_pages: '1',
+        item: JSON.stringify({ id: 1, name: 'Fixture Soda', price: 20, price_l2: 15, type: 4 }),
+      },
+    ];
+  }
   if (/FROM\s+events|JOIN\s+streck/i.test(query)) return [];
   if (/UPDATE users SET name/i.test(query)) {
     assert.equal(params.at(-1), member.id);
@@ -47,7 +56,7 @@ globalThis.fetch = async (input, init) => {
   return Response.json({
     command: /^UPDATE/i.test(query.trim()) ? 'UPDATE' : 'SELECT',
     rowCount: rows.length,
-    fields: columns.map((name) => ({ name, dataTypeID: 25 })),
+    fields: columns.map((name) => ({ name, dataTypeID: name === 'item' ? 3802 : 25 })),
     rows: rows.map((row) => columns.map((name) => row[name])),
   });
 };

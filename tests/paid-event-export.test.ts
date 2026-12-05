@@ -1,15 +1,22 @@
-const assert = require('node:assert/strict');
-const { readFileSync } = require('node:fs');
-const { test } = require('node:test');
-const vm = require('node:vm');
-const ts = require('typescript');
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import vm from 'node:vm';
+import ts from 'typescript';
+import * as effect from 'effect';
 
 const calendarDate = {};
 vm.runInNewContext(
   ts.transpileModule(readFileSync('app/lib/calendar-date.ts', 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText,
-  { exports: calendarDate, require },
+  {
+    exports: calendarDate,
+    require(name: string) {
+      assert.equal(name, 'effect');
+      return effect;
+    },
+  },
 );
 
 const source = ts.transpileModule(readFileSync('app/api/admin/export/route.ts', 'utf8'), {
@@ -20,13 +27,19 @@ const source = ts.transpileModule(readFileSync('app/api/admin/export/route.ts', 
 const admin = { user: { role: 'Marskalk', admin: 'Yes', isAdmin: true } };
 const member = { user: { role: 'Marskalk', admin: 'No', isAdmin: false } };
 
-function exportRequest(session, fetchPaidEvents, query = {}) {
-  const exports = {};
+function exportRequest(
+  session: typeof admin | null,
+  fetchPaidEvents: (from: string, to: string) => Promise<unknown[]>,
+  query: Record<string, string> = {},
+) {
+  const exports = {} as {
+    GET: (request: { nextUrl: { searchParams: URLSearchParams } }) => Promise<Response>;
+  };
   vm.runInNewContext(source, {
     exports,
     Response,
-    require(name) {
-      if (name === 'effect') return require('effect');
+    require(name: string) {
+      if (name === 'effect') return effect;
       if (name === '@/auth') return { auth: async () => session };
       if (name === '@/app/lib/data') return { fetchPaidEventsForExport: fetchPaidEvents };
       if (name === '@/app/lib/calendar-date') return calendarDate;
@@ -72,12 +85,13 @@ test('a tab opened before deployment can still export with its old default date'
 });
 
 test('missing, malformed, impossible and reversed dates fail before reading the database', async () => {
-  for (const query of [
+  const invalidQueries: Record<string, string>[] = [
     { date_from: '2026-02-01' },
     { date_from: '02/01/2026', date_to: '2026-03-01' },
     { date_from: '2026-02-29', date_to: '2026-03-01' },
     { date_from: '2026-03-02', date_to: '2026-03-01' },
-  ]) {
+  ];
+  for (const query of invalidQueries) {
     const response = await exportRequest(admin, assert.fail, query);
     assert.equal(response.status, 400);
     assert.deepEqual(await response.json(), { error: 'invalid_date_range' });

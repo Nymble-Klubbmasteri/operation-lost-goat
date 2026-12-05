@@ -1,31 +1,39 @@
-const assert = require('node:assert/strict');
-const { readFileSync } = require('node:fs');
-const { test } = require('node:test');
-const vm = require('node:vm');
-const ts = require('typescript');
+import assert from 'node:assert/strict';
+import * as crypto from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import vm from 'node:vm';
+import ts from 'typescript';
+import * as zod from 'zod';
 
 const profileActions = ts.transpileModule(readFileSync('app/lib/actions.ts', 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
 
-function cropper({ sizes = [1000], decodeError = false, contextAvailable = true } = {}) {
-  const calls = [];
-  const qualities = [];
+function cropper({
+  sizes = [1000],
+  decodeError = false,
+  contextAvailable = true,
+}: { sizes?: (number | null)[]; decodeError?: boolean; contextAvailable?: boolean } = {}) {
+  const calls: unknown[][] = [];
+  const qualities: number[] = [];
   const canvas = {
+    width: 0,
+    height: 0,
     getContext: () =>
       contextAvailable
         ? {
-            fillRect: (...args) => calls.push(['fill', ...args]),
-            drawImage: (...args) => calls.push(['draw', ...args.slice(1)]),
+            fillRect: (...args: unknown[]) => calls.push(['fill', ...args]),
+            drawImage: (...args: unknown[]) => calls.push(['draw', ...args.slice(1)]),
           }
         : null,
-    toBlob: (callback, type, quality) => {
+    toBlob: (callback: BlobCallback, type: string, quality: number) => {
       qualities.push(quality);
       const size = sizes[Math.min(qualities.length - 1, sizes.length - 1)];
       callback(size === null ? null : new Blob([new Uint8Array(size)], { type }));
     },
   };
-  const exports = {};
+  const exports = {} as typeof import('../app/ui/profile/crop-image');
   vm.runInNewContext(
     ts.transpileModule(readFileSync('app/ui/profile/crop-image.ts', 'utf8'), {
       compilerOptions: { module: ts.ModuleKind.CommonJS },
@@ -112,13 +120,16 @@ test('server stores converted PNG data with PNG metadata even for a cropped JPEG
     (node) => ts.isFunctionDeclaration(node) && node.name?.text === 'uploadToGCS',
   );
   assert.ok(upload);
-  const saves = [];
+  type SaveOptions = { metadata: { contentType: string } };
+  const saves: { name: string; bytes: Buffer; options: SaveOptions }[] = [];
   const png = Buffer.from('converted PNG');
   const context = vm.createContext({
     Buffer,
     bucketName: 'fixture',
     storage: {
-      file: (name) => ({ save: async (bytes, options) => saves.push({ name, bytes, options }) }),
+      file: (name: string) => ({
+        save: async (bytes: Buffer, options: SaveOptions) => saves.push({ name, bytes, options }),
+      }),
     },
     sharp: () => ({ png: () => ({ toBuffer: async () => png }) }),
   });
@@ -133,19 +144,19 @@ test('server stores converted PNG data with PNG metadata even for a cropped JPEG
 });
 
 function profileSave({ failUpload = false } = {}) {
-  const uploads = [];
-  const writes = [];
-  const revalidated = [];
-  const exports = {};
-  const modules = {
+  const uploads: string[] = [];
+  const writes: { query: string; values: unknown[] }[] = [];
+  const revalidated: string[] = [];
+  const exports = {} as typeof import('../app/lib/actions');
+  const modules: Record<string, unknown> = {
     '@vercel/postgres': {
-      sql: async (parts, ...values) => {
+      sql: async (parts: TemplateStringsArray, ...values: unknown[]) => {
         writes.push({ query: parts.join('?'), values });
         return { rowCount: 1 };
       },
     },
-    zod: require('zod'),
-    'next/cache': { revalidatePath: (path) => revalidated.push(path) },
+    zod,
+    'next/cache': { revalidatePath: (path: string) => revalidated.push(path) },
     'next/navigation': {},
     '@/auth': { auth: async () => ({ user: { id: 'fixture-user' }, sessionVersion: 0 }) },
     'next-auth': {},
@@ -157,7 +168,7 @@ function profileSave({ failUpload = false } = {}) {
     './gcs': {
       getGCSClient: () => ({
         bucket: () => ({
-          file: (name) => ({
+          file: (name: string) => ({
             async save() {
               if (failUpload) throw new Error('Storage unavailable');
               uploads.push(name);
@@ -167,7 +178,7 @@ function profileSave({ failUpload = false } = {}) {
       }),
     },
     sharp: { default: () => ({ png: () => ({ toBuffer: async () => Buffer.from('PNG') }) }) },
-    'node:crypto': require('node:crypto'),
+    'node:crypto': crypto,
   };
   vm.runInNewContext(profileActions, {
     exports,
@@ -175,7 +186,7 @@ function profileSave({ failUpload = false } = {}) {
     File,
     process: { env: { GCS_BUCKET_NAME: 'fixture' } },
     console: { error() {} },
-    require(name) {
+    require(name: string) {
       assert.ok(name in modules, `Unexpected dependency: ${name}`);
       return modules[name];
     },
@@ -192,11 +203,7 @@ function profileSave({ failUpload = false } = {}) {
   })) {
     form.set(field, value);
   }
-  // The pending session refresh PR reads the user ID from auth instead of the form binding.
-  const update = () =>
-    exports.updateProfile.length === 2
-      ? exports.updateProfile({}, form)
-      : exports.updateProfile('fixture-user', {}, form);
+  const update = () => exports.updateProfile('fixture-user', {}, form);
   return { form, update, uploads, writes, revalidated };
 }
 
