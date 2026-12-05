@@ -81,6 +81,9 @@ importers:
       '@types/react-dom':
         specifier: ^19.3.0
         version: 19.3.0(@types/react@19.3.3)
+      dbmate:
+        specifier: 2.38.2
+        version: 2.38.2
       dotenv:
         specifier: ^17.0.0
         version: 17.4.2
@@ -110,6 +113,41 @@ packages:
         optional: true
       nodemailer:
         optional: true
+
+  '@dbmate/darwin-arm64@2.38.2':
+    resolution: {integrity: sha512-J6vHOsuiVwibLay//AONoj2/c+EZBzLc22EM9XfzxsLVFqvgbKBXmJ/JjQh+TYB3QUSnP4Y2yfZhsUoG8cPGJQ==}
+    cpu: [arm64]
+    os: [darwin]
+
+  '@dbmate/darwin-x64@2.38.2':
+    resolution: {integrity: sha512-+bRt04DRp184X4+pC7lmUvHpPjKxoAPV1QbEbmolMPOG069N+dDdET1yc36eZuUJ5AwyVrjEJk1Y0WSsiZkINg==}
+    cpu: [x64]
+    os: [darwin]
+
+  '@dbmate/linux-arm64@2.38.2':
+    resolution: {integrity: sha512-Qm4EdX3HYcShYB90SB9FkWRD0z6voXU3QpNyOoFJeQeJL/FCcImrClQSlZJzp9feDWvAubDqxzuvDuXlSBK5Lw==}
+    cpu: [arm64]
+    os: [linux]
+
+  '@dbmate/linux-arm@2.38.2':
+    resolution: {integrity: sha512-dXIM2NJHWmssRYKmkxOX75H3KCcreuAwrrvIhNk14BIUK/hI9YvV7uVxBJtzlXi0mOacZB4vH54KaEAoEekktQ==}
+    cpu: [arm]
+    os: [linux]
+
+  '@dbmate/linux-ia32@2.38.2':
+    resolution: {integrity: sha512-3rDcwb1aNXiHtcHKK3EJJYoW7IwN0p5B0y8Xwn6HXtQ8fleKOoCeWMYV+rF3QCQEGj1F6I8ekcd/nsBmrqfzfw==}
+    cpu: [ia32]
+    os: [linux]
+
+  '@dbmate/linux-x64@2.38.2':
+    resolution: {integrity: sha512-z7oFo2D3HaXpQM0O9qb8zUyOtX4RHZMBgg3vZyzLIwId9+MtkGBXaNeqiMCl1XvV+2svUtSR484HtbkTBUcDQg==}
+    cpu: [x64]
+    os: [linux]
+
+  '@dbmate/win32-x64@2.38.2':
+    resolution: {integrity: sha512-Qktcxv9/ZykQx/p3EXvdO6KAs5z6m9AeARAiITWODpglztRsyvmOvLSqOzBTJfon1Kve/2E/bwJt4aqhjaLdhw==}
+    cpu: [x64]
+    os: [win32]
 
   '@emnapi/runtime@1.11.3':
     resolution: {integrity: sha512-Xz4Tpyki7XyrpbUK1jR1AhdAdaXyhhY4lZ3neLodmhpuWfy2PAQN5B46sAiU4liOXGLkHypn/qU+jvfWSCYYLA==}
@@ -825,6 +863,10 @@ packages:
     resolution: {integrity: sha512-0R9ikRb668HB7QDxT1vkpuUBtqc53YyAwMwGeUFKRojY/NWKvdZ+9UYtRfGmhqNbRkTSVpMbmyhXipFFv2cb/A==}
     engines: {node: '>= 12'}
 
+  dbmate@2.38.2:
+    resolution: {integrity: sha512-HSyo+R4qqu469y1js65zxDooU8JBM5ii5oxxYnaKLBDzlrB8h5gZXzTt/T6R0kT47RCee7Y3PTcnAi+xietgEw==}
+    hasBin: true
+
   debug@4.4.3:
     resolution: {integrity: sha512-RGwwWnwQvkVfavKVt22FGLw+xYSdzARwm0ru6DhTVA3umU5hZc28V3kO4stgYryrTlLpuvgI9GiijltAjNbcqA==}
     engines: {node: '>=6.0'}
@@ -1467,6 +1509,27 @@ snapshots:
       preact: 10.24.3
       preact-render-to-string: 6.5.11(preact@10.24.3)
 
+  '@dbmate/darwin-arm64@2.38.2':
+    optional: true
+
+  '@dbmate/darwin-x64@2.38.2':
+    optional: true
+
+  '@dbmate/linux-arm64@2.38.2':
+    optional: true
+
+  '@dbmate/linux-arm@2.38.2':
+    optional: true
+
+  '@dbmate/linux-ia32@2.38.2':
+    optional: true
+
+  '@dbmate/linux-x64@2.38.2':
+    optional: true
+
+  '@dbmate/win32-x64@2.38.2':
+    optional: true
+
   '@emnapi/runtime@1.11.3':
     dependencies:
       tslib: 2.9.1
@@ -1948,6 +2011,16 @@ snapshots:
   csstype@3.2.4: {}
 
   data-uri-to-buffer@4.0.1: {}
+
+  dbmate@2.38.2:
+    optionalDependencies:
+      '@dbmate/darwin-arm64': 2.38.2
+      '@dbmate/darwin-x64': 2.38.2
+      '@dbmate/linux-arm': 2.38.2
+      '@dbmate/linux-arm64': 2.38.2
+      '@dbmate/linux-ia32': 2.38.2
+      '@dbmate/linux-x64': 2.38.2
+      '@dbmate/win32-x64': 2.38.2
 
   debug@4.4.3:
     dependencies:

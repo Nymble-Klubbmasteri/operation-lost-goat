@@ -18,8 +18,7 @@ type PhotoField = 'image_nice' | 'image_chaotic';
 
 export default function EditProfileForm({ user }: { user: UserForm }) {
   const initialState = { message: '', errors: {} };
-  const updateUserWithId = updateProfile.bind(null, user.id);
-  const [state, dispatch] = useActionState(updateUserWithId, initialState);
+  const [state, dispatch] = useActionState(updateProfile, initialState);
 
   const [pending, startSaving] = useTransition();
   const [photos, setPhotos] = useState<Partial<Record<PhotoField, PhotoSelection>>>({});

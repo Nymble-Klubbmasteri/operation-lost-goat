@@ -22,6 +22,8 @@ jobs:
         image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
         env:
           POSTGRES_PASSWORD: fixture-only
+        ports:
+          - 5432/tcp
         options: >-
           --health-cmd "pg_isready -U postgres"
           --health-interval 2s
@@ -51,7 +53,8 @@ jobs:
         run: pnpm test
       - name: Smoke test production build
         run: pnpm test:smoke
-      - name: Verify Strecka transactions in PostgreSQL
+      - name: Verify migrations and Strecka transactions in PostgreSQL
         run: pnpm test:streck-db
         env:
           STRECK_TEST_CONTAINER: ${{ job.services.postgres.id }}
+          STRECK_TEST_DATABASE_URL: postgresql://postgres:fixture-only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres?sslmode=disable

@@ -16,6 +16,27 @@ Open [http://localhost:3000](http://localhost:3000) with your browser to see the
 
 This project uses [`next/font`](https://nextjs.org/docs/basic-features/font-optimization) to automatically optimize and load Inter, a custom Google Font.
 
+## Database migrations
+
+Set `MIGRATION_DATABASE_URL` to a direct, unpooled PostgreSQL connection for the intended
+database, using a role with schema change permissions.
+
+```bash
+pnpm db:status
+pnpm db:migrate
+pnpm db:status --exit-code
+```
+
+Run pending migrations before deploying code that depends on them. Migration `001` can run
+while the previous release is serving traffic. If a table lock blocks the schema change for
+five seconds, the migration rolls back and can be retried. For a fresh development database, seed the base
+tables first. Keep migration `001` applied during an application rollback to preserve session
+revocation history.
+
+dbmate applies the SQL in `migrations/` in version order and records applied versions in the
+target database’s `schema_migrations` table. Leave applied files in place and add a new
+migration for later schema changes.
+
 ## Code quality
 
 | Command             | Purpose                                                                    |
@@ -28,7 +49,10 @@ This project uses [`next/font`](https://nextjs.org/docs/basic-features/font-opti
 | `pnpm test`         | Run the regression tests with mocked saves and database calls.             |
 | `pnpm check`        | Run lint, formatting, type checks and tests.                               |
 
-GitHub Actions runs these checks, a production smoke test and PostgreSQL purchase tests for pull requests and pushes to `main`.
+GitHub Actions runs these checks, a production smoke test, and PostgreSQL migration and purchase tests for pull requests and pushes to `main`.
+To run the PostgreSQL tests locally, set `STRECK_TEST_CONTAINER` and
+`STRECK_TEST_DATABASE_URL` to a disposable Docker container and its published connection URL,
+then run `pnpm test:streck-db`.
 `pnpm build` runs Oxlint and the formatting check before building Next.js.
 A full build still requires the application environment variables.
 

@@ -1,10 +1,13 @@
 const assert = require('node:assert/strict');
 const { spawn, spawnSync } = require('node:child_process');
+const { mkdtempSync, rmSync, writeFileSync } = require('node:fs');
+const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { test } = require('node:test');
 
 const root = join(__dirname, '../..');
 const next = require.resolve('next/dist/bin/next');
+const memberId = '00000000-0000-4000-8000-000000000001';
 const env = {
   PATH: process.env.PATH,
   NODE_OPTIONS: `--require="${join(__dirname, 'database.cjs')}"`,
@@ -35,13 +38,13 @@ function actionForm(html, marker) {
   return fields;
 }
 
-async function startServer(t) {
+async function startServer(t, serverEnv) {
   const server = spawn(
     process.execPath,
     [next, 'start', '--hostname', '127.0.0.1', '--port', '0'],
     {
       cwd: root,
-      env,
+      env: serverEnv,
       stdio: ['ignore', 'pipe', 'pipe'],
     },
   );
@@ -70,18 +73,41 @@ async function startServer(t) {
 }
 
 test(
-  'production build supports sign-in, profile changes, image optimization and sign-out',
+  'production build refreshes session permissions and supports account flows',
   { timeout: 120_000 },
   async (t) => {
+    const fixtureDir = mkdtempSync(join(tmpdir(), 'nkm-smoke-'));
+    t.after(() => rmSync(fixtureDir, { recursive: true, force: true }));
+    const permissionsPath = join(fixtureDir, 'permissions.json');
+    const eventPath = join(fixtureDir, 'event.json');
+    const setPermissions = (permissions) =>
+      writeFileSync(permissionsPath, JSON.stringify(permissions));
+    const event = {
+      id: '00000000-0000-4000-8000-000000000002',
+      name: 'Fixture Paid Shift',
+      type: 4,
+      date: '2020-01-01',
+      start_work_time: '10:00',
+      workers: [memberId],
+    };
+    const setEvent = (overrides = {}) =>
+      writeFileSync(eventPath, JSON.stringify({ ...event, ...overrides }));
+    setPermissions({ role: 'Qnekt', isAdmin: false });
+    setEvent();
+    const serverEnv = {
+      ...env,
+      SMOKE_PERMISSIONS_PATH: permissionsPath,
+      SMOKE_EVENT_PATH: eventPath,
+    };
     const build = spawnSync(process.execPath, [next, 'build'], {
       cwd: root,
-      env,
+      env: serverEnv,
       encoding: 'utf8',
       timeout: 90_000,
     });
     assert.ifError(build.error);
     assert.equal(build.status, 0, build.stdout + build.stderr);
-    const server = await startServer(t);
+    const server = await startServer(t, serverEnv);
     let session = '';
     async function request(path, body) {
       const headers = { origin: server.origin };
@@ -106,6 +132,7 @@ test(
     const anonymous = await request('/dashboard');
     assert.equal(anonymous.status, 307);
     assert.equal(new URL(anonymous.headers.get('location'), server.origin).pathname, '/login');
+    assert.equal((await request('/api/session/permissions')).status, 401);
 
     const login = await request('/login');
     assert.equal(login.status, 200);
@@ -124,7 +151,56 @@ test(
     assert.equal(dashboard.status, 200);
     const dashboardHtml = await dashboard.text();
     assert.match(dashboardHtml, /Strecka/);
-    assert.equal((await request('/api/admin/export')).status, 404);
+    assert.doesNotMatch(dashboardHtml, /Administrera Event|Kod till Flipper/);
+    const exportRoute = '/api/admin/export?date_from=2026-01-01&date_to=2026-01-02';
+    assert.equal((await request(exportRoute)).status, 404);
+
+    setPermissions({ role: 'Marskalk', isAdmin: true });
+    const granted = await request('/api/session/permissions');
+    assert.equal(granted.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(await granted.json(), { role: 'Marskalk', isAdmin: true });
+    const grantedDashboard = await (await request('/dashboard')).text();
+    assert.match(grantedDashboard, /Administrera Event/);
+    assert.match(grantedDashboard, /Kod till Flipper/);
+    const exported = await request(exportRoute);
+    assert.equal(exported.status, 200);
+    assert.deepEqual(await exported.json(), []);
+    const createUserPage = await request('/dashboard/admin/users/create');
+    const staleCreateUserForm = actionForm(await createUserPage.text(), 'name="isAdmin"');
+
+    setPermissions({ role: 'Qnekt', isAdmin: false });
+    const revoked = await request('/api/session/permissions');
+    assert.deepEqual(await revoked.json(), { role: 'Qnekt', isAdmin: false });
+    assert.doesNotMatch(
+      await (await request('/dashboard')).text(),
+      /Administrera Event|Kod till Flipper/,
+    );
+    assert.equal((await request(exportRoute)).status, 404);
+    const staleAdminSubmission = await request(
+      '/dashboard/admin/users/create',
+      staleCreateUserForm,
+    );
+    assert.equal(staleAdminSubmission.status, 303);
+    assert.equal(
+      new URL(staleAdminSubmission.headers.get('location'), server.origin).pathname,
+      '/dashboard',
+    );
+
+    // Existing cookies can still contain the original admin and role claims.
+    const signedInSession = session;
+    const { encode } = await import('next-auth/jwt');
+    const legacyToken = await encode({
+      token: { id: memberId, role: 'Marskalk', admin: 'Yes' },
+      secret: serverEnv.AUTH_SECRET,
+      salt: 'authjs.session-token',
+    });
+    session = `authjs.session-token=${legacyToken}`;
+    assert.deepEqual(await (await request('/api/session/permissions')).json(), {
+      role: 'Qnekt',
+      isAdmin: false,
+    });
+    assert.equal((await request(exportRoute)).status, 404);
+    session = signedInSession;
 
     const profile = await request('/dashboard/profile');
     assert.equal(profile.status, 200);
@@ -153,6 +229,25 @@ test(
     assert.match(savedHtml, /Profilen uppdaterades!/);
     assert.match(await (await request('/dashboard/profile')).text(), /Fixture Updated/);
 
+    const reportRoute = `/dashboard/events/${event.id}/report/${memberId}`;
+    const reportPage = await request(reportRoute);
+    assert.equal(reportPage.status, 200);
+    const reportForm = actionForm(await reportPage.text(), 'name="start_time"');
+    reportForm.set('start_time', '10:00');
+    reportForm.set('end_time', '12:00');
+    for (const changedEvent of [{ workers: [] }, { type: 2 }, { date: '2999-01-01' }]) {
+      setEvent(changedEvent);
+      const rejected = await request(reportRoute, reportForm);
+      assert.equal(rejected.status, 303);
+      assert.equal(
+        new URL(rejected.headers.get('location'), server.origin).pathname,
+        '/dashboard/schedule',
+      );
+    }
+    setEvent();
+    assert.equal((await request(reportRoute, reportForm)).status, 303);
+    assert.match(await (await request(reportRoute)).text(), /value="12:00"/);
+
     const image = await request('/_next/image?url=%2Fnkm%2Fskold.png&w=128&q=75');
     assert.equal(image.status, 200);
     assert.match(image.headers.get('content-type'), /^image\//);
@@ -160,6 +255,34 @@ test(
       (await require('sharp')(Buffer.from(await image.arrayBuffer())).metadata()).width,
       128,
     );
+
+    const previousSession = session;
+    profileForm.set('password', 'updated-fixture-passphrase');
+    const passwordChanged = await request('/dashboard/profile', profileForm);
+    assert.equal(passwordChanged.status, 303);
+    assert.equal(
+      new URL(passwordChanged.headers.get('location'), server.origin).pathname,
+      '/login',
+    );
+    assert.equal(session, '');
+    session = previousSession;
+    assert.equal((await request('/api/session/permissions')).status, 401);
+    profileForm.set('password', '');
+    profileForm.set('name', 'Old session should not write');
+    const staleProfileSave = await request('/dashboard/profile', profileForm);
+    assert.equal(staleProfileSave.status, 303);
+    assert.equal(
+      new URL(staleProfileSave.headers.get('location'), server.origin).pathname,
+      '/login',
+    );
+    const loginAfterReset = await request('/login');
+    assert.equal(loginAfterReset.status, 200);
+    const newLoginForm = actionForm(await loginAfterReset.text(), 'name="email"');
+    newLoginForm.set('email', 'fixture@example.test');
+    newLoginForm.set('password', 'updated-fixture-passphrase');
+    assert.equal((await request('/login', newLoginForm)).status, 303);
+    assert.equal((await request('/api/session/permissions')).status, 200);
+    assert.match(await (await request('/dashboard/profile')).text(), /Fixture Updated/);
 
     const logout = actionForm(dashboardHtml, '$ACTION_ID_');
     assert.equal((await request('/dashboard', logout)).status, 303);

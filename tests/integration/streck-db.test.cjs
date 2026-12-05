@@ -1,13 +1,28 @@
 const assert = require('node:assert/strict');
-const { spawn } = require('node:child_process');
+const { execFile, spawn } = require('node:child_process');
 const { randomUUID } = require('node:crypto');
 const { before, test } = require('node:test');
+const { promisify } = require('node:util');
 const loadStreckAction = require('../streck-action.cjs');
 
 const container = process.env.STRECK_TEST_CONTAINER;
 assert.ok(container, 'Set STRECK_TEST_CONTAINER to a disposable PostgreSQL container');
+assert.ok(
+  process.env.STRECK_TEST_DATABASE_URL,
+  'Set STRECK_TEST_DATABASE_URL to its published port',
+);
 const schema = `streck_test_${randomUUID().replaceAll('-', '')}`;
+const migrationUrl = new URL(process.env.STRECK_TEST_DATABASE_URL);
+migrationUrl.searchParams.set('search_path', schema);
 const userId = randomUUID();
+let sessionVersion = 0;
+const runCommand = promisify(execFile);
+
+function dbmate(...args) {
+  return runCommand('pnpm', args, {
+    env: { ...process.env, MIGRATION_DATABASE_URL: migrationUrl.href },
+  });
+}
 
 function psql(sql) {
   return new Promise((resolve, reject) => {
@@ -34,7 +49,7 @@ function psql(sql) {
 
 const literal = (value) => `'${String(value).replaceAll("'", "''")}'`;
 const buy = loadStreckAction(
-  async () => ({ user: { id: userId } }),
+  async () => ({ user: { id: userId }, sessionVersion }),
   async (parts, ...values) => {
     const query = parts.reduce((sql, part, index) => sql + (index ? `$${index}` : '') + part, '');
     const result = await psql(
@@ -48,11 +63,19 @@ before(async () => {
   await psql(`
     CREATE SCHEMA ${schema};
     SET search_path TO ${schema};
-    CREATE TABLE users (id uuid PRIMARY KEY, balance integer NOT NULL, role text NOT NULL);
+    CREATE TABLE users (id uuid PRIMARY KEY, balance integer NOT NULL, role text NOT NULL, password text NOT NULL);
     CREATE TABLE settings (key text PRIMARY KEY, value text);
     CREATE TABLE streck (id uuid PRIMARY KEY, user_id uuid NOT NULL REFERENCES users, amount integer NOT NULL, num_streck integer NOT NULL);
-    INSERT INTO users VALUES ('${userId}', 0, 'Marskalk');
+    INSERT INTO users VALUES ('${userId}', 0, 'Marskalk', 'first-fixture-hash');
   `);
+  await assert.rejects(dbmate('db:status', '--exit-code'), {
+    code: 1,
+    stdout: /\[ \].*001_session_version\.sql/,
+  });
+  const runs = await Promise.all([dbmate('db:migrate'), dbmate('db:migrate')]);
+  assert.equal(runs.filter(({ stdout }) => stdout.includes('Applying:')).length, 1);
+  assert.equal(await psql('SELECT version FROM schema_migrations'), '001');
+  await dbmate('db:status', '--exit-code');
 });
 
 async function reset(balance, price, role = 'Marskalk') {
@@ -138,4 +161,22 @@ test('ineligible accounts and invalid prices cannot charge', async () => {
   await reset(100, -20);
   await assert.rejects(buy(1, randomUUID()), /not recorded/);
   assert.equal(await ledger(), '100');
+});
+
+test('a password change revokes old purchases and receipt retries until sign-in', async () => {
+  await reset(100, 20);
+  const purchaseId = randomUUID();
+  assert.deepEqual(await buy(1, purchaseId), { id: purchaseId });
+  assert.equal(await psql('UPDATE users SET password = password RETURNING session_version'), '0');
+  assert.equal(
+    await psql("UPDATE users SET password = 'new-fixture-hash' RETURNING session_version"),
+    '1',
+  );
+  await assert.rejects(buy(1, randomUUID()), /not recorded/);
+  await assert.rejects(buy(1, purchaseId), /not recorded/);
+  assert.equal(await ledger(), '80\n20|1');
+
+  sessionVersion = 1;
+  assert.deepEqual(await buy(1, purchaseId), { id: purchaseId });
+  assert.equal(await ledger(), '80\n20|1');
 });

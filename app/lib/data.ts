@@ -28,7 +28,7 @@ export async function fetchUserById(id: string) {
         email,
         balance,
         role,
-        admin,
+        COALESCE(admin = 'Yes', false) AS "isAdmin",
         image_nice_url,
         image_chaotic_url,
         nickname,

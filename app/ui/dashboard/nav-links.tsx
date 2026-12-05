@@ -13,7 +13,8 @@ import {
   ClipboardIcon,
 } from '@heroicons/react/24/outline';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
+import { useEffect, useRef } from 'react';
 import clsx from 'clsx';
 
 // Map of links to display in the side navigation.
@@ -112,8 +113,47 @@ const links = [
   },
 ];
 
-export default function NavLinks({ role, admin }: { role: string; admin: string }) {
+export default function NavLinks({ role, isAdmin }: { role: string; isAdmin: boolean }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const previousPath = useRef(pathname);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let checking = false;
+
+    async function refreshPermissions() {
+      if (checking || document.visibilityState !== 'visible') return;
+      checking = true;
+      try {
+        const response = await fetch('/api/session/permissions', { signal: controller.signal });
+        if (response.status === 401) {
+          router.refresh();
+        } else if (response.ok) {
+          const permissions = await response.json();
+          if (permissions.role !== role || permissions.isAdmin !== isAdmin) router.refresh();
+        }
+      } catch {
+        // A later navigation or return to the tab can retry the check.
+      } finally {
+        checking = false;
+      }
+    }
+
+    // The dashboard layout persists during client navigation.
+    if (previousPath.current !== pathname) {
+      previousPath.current = pathname;
+      void refreshPermissions();
+    }
+    document.addEventListener('visibilitychange', refreshPermissions);
+    window.addEventListener('focus', refreshPermissions);
+    return () => {
+      controller.abort();
+      document.removeEventListener('visibilitychange', refreshPermissions);
+      window.removeEventListener('focus', refreshPermissions);
+    };
+  }, [pathname, role, isAdmin, router]);
+
   return (
     <>
       {links.map((link) => {
@@ -123,18 +163,14 @@ export default function NavLinks({ role, admin }: { role: string; admin: string 
           pathname === link.href ||
           (link.href !== '/dashboard' &&
             (pathname === matchPrefix || pathname.startsWith(`${matchPrefix}/`)));
-        if (link.adminProtect) {
-          if (admin !== 'Yes') {
-            return null;
-          }
-        }
+        if (link.adminProtect && !isAdmin) return null;
         if (link.marskalkProtect) {
           if (
             (role === 'Killing' ||
               role === 'Inaktiv' ||
               role === 'Utesluten' ||
               role === 'Qnekt') &&
-            admin !== 'Yes'
+            !isAdmin
           ) {
             return null;
           }
