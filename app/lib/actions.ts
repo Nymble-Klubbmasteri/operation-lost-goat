@@ -1,5 +1,6 @@
 'use server';
 
+import { randomUUID } from 'node:crypto';
 import { sql } from '@vercel/postgres';
 import { z } from 'zod';
 import { revalidatePath } from 'next/cache';
@@ -13,6 +14,7 @@ import { Streck, User } from './definitions';
 import { canViewEvent } from './event-visibility';
 import { fetchEventById } from './data';
 import { canReportEvent } from './utils';
+import { saveEvent, type EventEditorState } from './event-editor';
 
 const bucketName = process.env.GCS_BUCKET_NAME!;
 const storage = getGCSClient().bucket(bucketName);
@@ -38,6 +40,17 @@ async function uploadToGCS(file: File, filename: string): Promise<string> {
   return `https://storage.googleapis.com/${bucketName}/${filename}`;
 }
 
+async function uploadProfileImage(
+  entry: FormDataEntryValue | null,
+  kind: 'nice' | 'chaotic',
+  id: string,
+) {
+  if (!(entry instanceof File) || entry.size === 0) return null;
+
+  // A new object URL bypasses cached copies and keeps the previous photo available until saved.
+  return uploadToGCS(entry, `users/${kind}-${id}-${randomUUID()}.png`);
+}
+
 export type UserState = {
   errors?: {
     id?: string[];
@@ -53,23 +66,7 @@ export type UserState = {
     food_pref?: string[];
   };
   message?: string | null;
-};
-
-export type EventState = {
-  errors?: {
-    id?: string[];
-    name?: string[];
-    start_work_time?: string[];
-    start_event_time?: string[];
-    end_event_time?: string[];
-    end_work_time?: string[];
-    locations?: string[];
-    responsible?: string[];
-    type?: string[];
-    sought_workers?: string[];
-    date?: string[];
-    notes?: string[];
-  };
+  saved?: true;
 };
 
 const UserFormSchema = z.object({
@@ -89,24 +86,6 @@ const UserFormSchema = z.object({
   nickname: z.string(),
   priority: z.coerce.number(),
   food_pref: z.string(),
-});
-
-const EventFormSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  start_work_time: z.string(),
-  start_event_time: z.string(),
-  end_work_time: z.string(),
-  end_event_time: z.string(),
-  locations: z.string(),
-  responsible: z.string(),
-  sought_workers: z.coerce.number(),
-  type: z.coerce.number(),
-  date: z.string(),
-  notes: z.string(),
-  workers: z.string().array(),
-  reserves: z.string().array(),
-  payment: z.coerce.number(),
 });
 
 const TimeReportSchema = z.object({
@@ -176,63 +155,8 @@ export async function createUser(prevState: UserState, formData: FormData) {
   redirect('/dashboard/admin/users');
 }
 
-const CreateEvent = EventFormSchema.omit({ id: true, workers: true, reserves: true });
-export async function createEvent(prevState: EventState, formData: FormData) {
-  await requireAdmin();
-  const validatedFields = CreateEvent.safeParse({
-    name: formData.get('name'),
-    date: formData.get('date'),
-    start_work_time: formData.get('start_work_time'),
-    start_event_time: formData.get('start_event_time'),
-    end_work_time: formData.get('end_work_time'),
-    end_event_time: formData.get('end_event_time'),
-    locations: formData.get('locations'),
-    responsible: formData.get('responsible'),
-    type: formData.get('type'),
-    sought_workers: formData.get('sought_workers'),
-    notes: formData.get('notes'),
-    payment: formData.get('payment'),
-  });
-
-  if (!validatedFields.success) {
-    console.error('Errors:', z.flattenError(validatedFields.error).fieldErrors);
-    return {
-      errors: z.flattenError(validatedFields.error).fieldErrors,
-      message: 'Missing Fields. Failed to Create Invoice',
-    };
-  }
-
-  // Prepare Data for insertion into the database
-  const {
-    name,
-    date,
-    start_work_time,
-    start_event_time,
-    end_work_time,
-    end_event_time,
-    locations,
-    responsible,
-    type,
-    sought_workers,
-    notes,
-    payment,
-  } = validatedFields.data;
-  console.log('Create Event, date:', date);
-
-  try {
-    await sql`
-      INSERT INTO events (name, date, start_work_time, start_event_time, end_work_time, end_event_time, locations, type, sought_workers, notes, responsible, payment)
-      VALUES (${name}, ${date}, ${start_work_time}, ${start_event_time}, ${end_work_time}, ${end_event_time}, ${locations}, ${type}, ${sought_workers}, ${notes}, ${responsible}, ${payment})
-    `;
-  } catch (error) {
-    console.error(error);
-    return {
-      message: 'Database failed to create event',
-    };
-  }
-
-  revalidatePath('/dashboard/admin/events');
-  redirect('/dashboard/admin/events');
+export async function createEvent(_: EventEditorState, formData: FormData) {
+  return saveEvent(formData);
 }
 
 export async function createOrUpdateTimeReport(
@@ -559,28 +483,21 @@ export async function updateProfile(prevState: UserState, formData: FormData) {
     console.error('Validated fields error:', z.flattenError(validatedFields.error).fieldErrors);
     return {
       errors: z.flattenError(validatedFields.error).fieldErrors,
-      message: 'Missing Fields. Failed to update user.',
+      message: 'Kontrollera profiluppgifterna och försök igen.',
     };
   }
 
   var { name, email, password, likes, dislikes, nickname, food_pref } = validatedFields.data;
   email = email.toLowerCase();
 
-  // ⬇️ Handle file uploads
-  const niceFile = formData.get('image_nice') as File | null;
-  const chaoticFile = formData.get('image_chaotic') as File | null;
-
-  let niceUrl = null;
-  let chaoticUrl = null;
-
-  if (niceFile && niceFile.size > 0) {
-    const filename = `users/nice-${id}.png`;
-    niceUrl = await uploadToGCS(niceFile, filename);
-  }
-
-  if (chaoticFile && chaoticFile.size > 0) {
-    const filename = `users/chaotic-${id}.png`;
-    chaoticUrl = await uploadToGCS(chaoticFile, filename);
+  let niceUrl;
+  let chaoticUrl;
+  try {
+    niceUrl = await uploadProfileImage(formData.get('image_nice'), 'nice', id);
+    chaoticUrl = await uploadProfileImage(formData.get('image_chaotic'), 'chaotic', id);
+  } catch (error) {
+    console.error('Profile image upload failed:', error);
+    return { message: 'Profilbilden kunde inte laddas upp. Försök igen.' };
   }
 
   const hashedPassword = password.length >= 6 ? await bcrypt.hash(password, 10) : null;
@@ -604,79 +521,16 @@ export async function updateProfile(prevState: UserState, formData: FormData) {
     updated = result.rowCount === 1;
   } catch (error) {
     console.error('Error:', error);
-    return { message: 'Database Error: Failed to Update User' };
+    return { message: 'Profilen kunde inte sparas. Försök igen.' };
   }
   if (!updated) redirect('/login');
   if (hashedPassword) await signOut({ redirectTo: '/login' });
   revalidatePath('/dashboard/profile');
-  return { message: 'Profilen uppdaterades!' };
+  return { message: 'Profilen uppdaterades!', saved: true as const };
 }
 
-const UpdateEvent = EventFormSchema.omit({ id: true, workers: true, reserves: true });
-export async function updateEvent(id: string, prevState: EventState, formData: FormData) {
-  await requireAdmin();
-  const validatedFields = UpdateEvent.safeParse({
-    name: formData.get('name'),
-    date: formData.get('date'),
-    start_work_time: formData.get('start_work_time'),
-    start_event_time: formData.get('start_event_time'),
-    end_work_time: formData.get('end_work_time'),
-    end_event_time: formData.get('end_event_time'),
-    locations: formData.get('locations'),
-    type: formData.get('type'),
-    sought_workers: formData.get('sought_workers'),
-    responsible: formData.get('responsible'),
-    notes: formData.get('notes'),
-    payment: formData.get('payment'),
-  });
-
-  if (!validatedFields.success) {
-    console.error('Errors:', z.flattenError(validatedFields.error).fieldErrors);
-    return {
-      errors: z.flattenError(validatedFields.error).fieldErrors,
-      message: 'Missing Fields. Failed to update event.',
-    };
-  }
-
-  const {
-    name,
-    date,
-    start_work_time,
-    start_event_time,
-    end_work_time,
-    end_event_time,
-    locations,
-    responsible,
-    type,
-    sought_workers,
-    notes,
-    payment,
-  } = validatedFields.data;
-  try {
-    await sql`
-      UPDATE events
-      SET 
-        name = ${name},
-        start_work_time = ${start_work_time},
-        start_event_time = ${start_event_time},
-        end_event_time = ${end_event_time},
-        end_work_time = ${end_work_time},
-        locations = ${locations},
-        responsible = ${responsible},
-        type = ${type},
-        sought_workers = ${sought_workers},
-        date = ${date},
-        notes = ${notes},
-        payment = ${payment}
-      WHERE id = ${id} 
-    `;
-  } catch (error) {
-    console.error('Updating event failed:', error);
-    return { message: 'Database Error: Failed to Update Event' };
-  }
-
-  revalidatePath('/dashboard/admin/events');
-  redirect('/dashboard/admin/events');
+export async function updateEvent(id: string, _: EventEditorState, formData: FormData) {
+  return saveEvent(formData, id);
 }
 
 export async function deleteUser(id: string) {

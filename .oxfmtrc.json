@@ -5,12 +5,5 @@
     "config": "./tailwind.config.ts",
     "functions": ["clsx"]
   },
-  "ignorePatterns": [
-    ".next/**",
-    ".pnpm-store/**",
-    "out/**",
-    "build/**",
-    "coverage/**",
-    "next-env.d.ts"
-  ]
+  "ignorePatterns": [".next/**", "out/**", "build/**", "coverage/**", "next-env.d.ts"]
 }

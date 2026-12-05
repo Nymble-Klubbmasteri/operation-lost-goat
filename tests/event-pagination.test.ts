@@ -1,0 +1,396 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
+import { test } from 'node:test';
+import vm from 'node:vm';
+import ts from 'typescript';
+import * as effect from 'effect';
+
+function load<Exports>(path: string, dependencies: Record<string, unknown> = {}) {
+  const exports = {} as Exports;
+  const compiled = ts.transpileModule(readFileSync(path, 'utf8'), {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      jsx: ts.JsxEmit.ReactJSX,
+      target: ts.ScriptTarget.ES2022,
+    },
+  }).outputText;
+  vm.runInNewContext(compiled, {
+    exports,
+    console,
+    Date,
+    Number,
+    URLSearchParams,
+    require: (name: string) => {
+      assert.ok(name in dependencies, `Unexpected dependency: ${name}`);
+      return dependencies[name];
+    },
+  });
+  return exports;
+}
+const visibility = load('app/lib/event-visibility.ts');
+
+type QueryValue = SQLInputValue | boolean;
+type Query = (statement: string, values: QueryValue[]) => Promise<{ rows: unknown[] }>;
+
+function eventReader(query: Query) {
+  return load<typeof import('../app/lib/event-list')>('app/lib/event-list.ts', {
+    '@vercel/postgres': { sql: { query } },
+    'next/cache': { unstable_noStore() {} },
+    './event-visibility': visibility,
+    effect,
+  }).loadVisibleEvents;
+}
+
+// Execute the actual count/list queries locally. Only translate PostgreSQL's
+// ILIKE and boolean cast; filtering, ordering, LIMIT and OFFSET run in SQLite.
+// No credentials, external database, or additional test dependency is needed.
+function fixture() {
+  const db = new DatabaseSync(':memory:');
+  db.exec('CREATE TABLE events (id TEXT, name TEXT, date TEXT, type INTEGER)');
+  const insert = db.prepare('INSERT INTO events VALUES (?, ?, ?, ?)');
+  for (let i = 0; i < 180; i++) insert.run(`old-${i}`, 'Historical', '2000-01-01', 1);
+  for (let i = 0; i < 7; i++) insert.run(`private-${i}`, 'A restricted', '2099-01-01', 3);
+  for (let i = 0; i < 9; i++) insert.run(`public-${i}`, 'B Public & fest', '2099-01-02', 1);
+  insert.run('null-type', 'C public', '2099-01-03', null);
+  const queries: { statement: string; values: QueryValue[] }[] = [];
+  const query: Query = async (statement, values) => {
+    queries.push({ statement, values });
+    const bindings = Object.fromEntries(
+      values.map((value, i) => [String(i + 1), typeof value === 'boolean' ? Number(value) : value]),
+    );
+    return {
+      rows: db
+        .prepare(
+          statement
+            .replaceAll('ILIKE', 'LIKE')
+            .replaceAll('::boolean', '')
+            .replace(/COUNT\(\*\)(?! AS count)/g, 'COUNT(*) AS count'),
+        )
+        .all(bindings),
+    };
+  };
+  const sql = (parts: TemplateStringsArray, ...values: QueryValue[]) =>
+    query(
+      parts.reduce((result, part, i) => result + (i ? `$${i}` : '') + part, ''),
+      values,
+    );
+  sql.query = query;
+  const loadVisibleEvents = eventReader(query);
+  const readEvents = (query: string, page: number, role: string, sort = 'date', order = 'ASC') =>
+    effect.Effect.runPromise(
+      loadVisibleEvents(new URLSearchParams({ query, page: String(page), sort, order }), role),
+    );
+  return { db, sql, loadVisibleEvents, readEvents, queries };
+}
+
+test('member pages filter restricted and historical events before LIMIT and count', async () => {
+  const { db, readEvents, queries } = fixture();
+  try {
+    const first = await readEvents('', 1, 'Qnekt');
+    const second = await readEvents('', 2, 'Qnekt');
+    assert.equal(first.totalPages, 2);
+    assert.equal(first.events.length, 7);
+    assert.equal(second.events.length, 3);
+    assert.equal(new Set([...first.events, ...second.events].map((event) => event.id)).size, 10);
+    assert.ok(
+      [...first.events, ...second.events].every(
+        (event) => !event.id.startsWith('private') && !event.id.startsWith('old'),
+      ),
+    );
+    assert.deepEqual(queries[0].values, queries[1].values.slice(0, 3));
+    const countWhere = queries[0].statement.split('WHERE')[1].trim();
+    assert.equal(queries[1].statement.split('WHERE')[1].split('ORDER BY')[0].trim(), countWhere);
+  } finally {
+    db.close();
+  }
+});
+
+for (const role of ['Marskalk', 'WraQ']) {
+  test(`${role} retains access to restricted events`, async () => {
+    const { db, readEvents } = fixture();
+    try {
+      const result = await readEvents('', 1, role);
+      assert.equal(result.totalPages, 3);
+      assert.equal(result.events.length, 7);
+      assert.ok(result.events.every((event) => event.type === 3));
+    } finally {
+      db.close();
+    }
+  });
+}
+
+for (const sort of ['name', 'date']) {
+  for (const order of ['ASC', 'DESC']) {
+    test(`search and ${sort} ${order} keep stable, non-overlapping pages`, async () => {
+      const { db, readEvents } = fixture();
+      try {
+        const first = await readEvents('PUBLIC', 1, 'Qnekt', sort, order);
+        const second = await readEvents('PUBLIC', 2, 'Qnekt', sort, order);
+        const ids = [...first.events, ...second.events].map((event) => event.id);
+        assert.equal(first.totalPages, 2);
+        assert.equal(new Set(ids).size, 10);
+        const expected = Array.from({ length: 9 }, (_, i) => `public-${i}`);
+        assert.deepEqual(
+          ids,
+          order === 'ASC' ? [...expected, 'null-type'] : ['null-type', ...expected],
+        );
+      } finally {
+        db.close();
+      }
+    });
+  }
+}
+
+test('stale and invalid pages clamp; empty searches have no phantom pages', async () => {
+  const { db, readEvents, queries } = fixture();
+  try {
+    for (const page of [0, -1, 1.5, NaN, Infinity]) {
+      assert.equal((await readEvents('', page, 'Qnekt')).currentPage, 1);
+    }
+    assert.equal((await readEvents('', 27, 'Qnekt')).currentPage, 2);
+    const before = queries.length;
+    const empty = await readEvents('missing', 27, 'Qnekt');
+    assert.equal(empty.currentPage, 1);
+    assert.equal(empty.totalPages, 0);
+    assert.equal(empty.events.length, 0);
+    assert.equal(queries.length - before, 1);
+    assert.equal((await readEvents('', 1, '')).events.length, 0);
+  } finally {
+    db.close();
+  }
+});
+
+test('admin count preserves all history and restricted events', async () => {
+  const { db, sql } = fixture();
+  try {
+    const data = load<typeof import('../app/lib/data')>('app/lib/data.ts', {
+      '@vercel/postgres': { sql },
+      'next/cache': { unstable_noStore() {} },
+    });
+    assert.equal(await data.fetchEventsPagesAdmin(''), 29);
+  } finally {
+    db.close();
+  }
+});
+
+test('untrusted search is bound and sort/direction use allowlists', async () => {
+  const { db, readEvents, queries } = fixture();
+  try {
+    await readEvents("' OR true --", 1, 'Qnekt');
+    assert.ok(!queries[0].statement.includes("' OR true --"));
+    await readEvents('', 1, 'Qnekt', 'name; DROP TABLE events', 'DESC; DROP TABLE events');
+    assert.match(queries.at(-1)?.statement ?? '', /ORDER BY events.date ASC, events.id ASC/);
+  } finally {
+    db.close();
+  }
+});
+
+const element = (type: unknown, props: unknown) => ({ type, props });
+const jsx = { jsx: element, jsxs: element };
+function detail(role: string, type: number) {
+  let userFetches = 0;
+  const event = { id: 'event-1', type };
+  const page = load<{
+    default: (props: { params: Promise<{ id: string }> }) => Promise<{
+      props: { children: { props: { event: typeof event } } };
+    }>;
+  }>('app/dashboard/events/[id]/see/page.tsx', {
+    'react/jsx-runtime': jsx,
+    '@/app/lib/data': {
+      fetchEventById: async () => event,
+      fetchUserById: async () => {
+        userFetches++;
+        return { id: 'user-1' };
+      },
+    },
+    'next/navigation': {
+      notFound() {
+        throw new Error('NOT_FOUND');
+      },
+    },
+    '@/auth': { auth: async () => ({ user: { id: 'user-1', role } }) },
+    '@/app/ui/events/see-event': { default: 'SeeEvent' },
+    '@/app/lib/event-visibility': visibility,
+  }).default;
+  return { page, event, userFetches: () => userFetches };
+}
+
+test('direct detail URL denies restricted events before loading user data', async () => {
+  const denied = detail('Qnekt', 3);
+  await assert.rejects(denied.page({ params: Promise.resolve({ id: 'event-1' }) }), /NOT_FOUND/);
+  assert.equal(denied.userFetches(), 0);
+  for (const [role, type] of [
+    ['Marskalk', 3],
+    ['WraQ', 3],
+    ['Qnekt', 1],
+  ] as const) {
+    const allowed = detail(role, type);
+    const result = await allowed.page({ params: Promise.resolve({ id: 'event-1' }) });
+    assert.equal(result.props.children.props.event, allowed.event);
+    assert.equal(allowed.userFetches(), 1);
+  }
+});
+
+test('the existing 24-hour cutoff includes recent events but excludes older ones', async () => {
+  const { db, readEvents } = fixture();
+  try {
+    const insert = db.prepare('INSERT INTO events VALUES (?, ?, ?, ?)');
+    insert.run('recent', 'Boundary recent', new Date(Date.now() - 23 * 3600000).toISOString(), 1);
+    insert.run('expired', 'Boundary expired', new Date(Date.now() - 25 * 3600000).toISOString(), 1);
+    const result = await readEvents('Boundary', 1, 'Qnekt');
+    assert.equal(result.totalPages, 1);
+    assert.deepEqual(
+      Array.from(result.events, (event) => event.id),
+      ['recent'],
+    );
+  } finally {
+    db.close();
+  }
+});
+
+function eventList(
+  loadVisibleEvents: typeof import('../app/lib/event-list').loadVisibleEvents,
+  session: { user: { id: string; role?: string } } = { user: { id: 'user-1', role: 'Qnekt' } },
+) {
+  const { default: page } = load<typeof import('../app/dashboard/events/page')>(
+    'app/dashboard/events/page.tsx',
+    {
+      'react/jsx-runtime': jsx,
+      react: { Suspense: 'Suspense' },
+      effect,
+      '@/app/ui/pagination': { default: 'Pagination' },
+      '@/app/ui/search': { default: 'Search' },
+      '@/app/ui/events/table': { default: 'Table' },
+      '@/app/ui/skeletons': { EventsTableSkeleton: 'Skeleton' },
+      '@/app/ui/breadcrumbs': { default: 'Breadcrumbs' },
+      '@/app/lib/event-list': { loadVisibleEvents },
+      'next/navigation': {
+        notFound() {
+          throw new Error('NOT_FOUND');
+        },
+        redirect(url: string) {
+          throw new Error(url);
+        },
+      },
+      '@/auth': { auth: async () => session },
+    },
+  );
+  return (props: Pick<PageProps<'/dashboard/events'>, 'searchParams'>) =>
+    page({ ...props, params: Promise.resolve({}) });
+}
+
+test('stale page URLs redirect with search and sorting preserved', async () => {
+  const { db, loadVisibleEvents } = fixture();
+  const page = eventList(loadVisibleEvents);
+  try {
+    await assert.rejects(
+      page({
+        searchParams: Promise.resolve({
+          query: 'Public & fest',
+          page: '27',
+          sort: 'name',
+          order: 'DESC',
+        }),
+      }),
+      { message: '/dashboard/events?query=Public+%26+fest&page=2&sort=name&order=DESC' },
+    );
+  } finally {
+    db.close();
+  }
+});
+
+test('repeated URL parameters use their first value and the page redirects to one page value', async () => {
+  const { db, loadVisibleEvents, queries } = fixture();
+  const page = eventList(loadVisibleEvents);
+  try {
+    await assert.rejects(
+      page({
+        searchParams: Promise.resolve({
+          query: ['public', 'Discarded'],
+          page: ['2', '1'],
+          sort: ['name', 'date'],
+          order: ['DESC', 'ASC'],
+        }),
+      }),
+      { message: '/dashboard/events?query=public&page=2&sort=name&order=DESC' },
+    );
+    assert.equal(queries[0].values[0], '%public%');
+    assert.match(queries[1].statement, /ORDER BY events.name DESC/);
+    assert.equal(queries[1].values.at(-1), 7);
+  } finally {
+    db.close();
+  }
+});
+
+test('invalid event URL fields fall back independently while keeping the search', async () => {
+  const { db, loadVisibleEvents } = fixture();
+  const page = eventList(loadVisibleEvents);
+  try {
+    for (const invalidPage of ['0', '1.5', 'Infinity', '9007199254740992']) {
+      await assert.rejects(
+        page({
+          searchParams: Promise.resolve({
+            query: 'Pub',
+            page: invalidPage,
+            sort: 'bad',
+            order: 'DESC',
+          }),
+        }),
+        { message: '/dashboard/events?query=Pub&page=1&sort=date&order=DESC' },
+      );
+    }
+  } finally {
+    db.close();
+  }
+});
+
+test('the event list rejects sessions without a role before querying', async () => {
+  const page = eventList(assert.fail, { user: { id: 'user-1' } });
+  await assert.rejects(page({ searchParams: Promise.resolve({}) }), /NOT_FOUND/);
+});
+
+for (const step of ['count', 'rows']) {
+  test(`the event list tags a ${step} failure and preserves its cause for the error boundary`, async () => {
+    const cause = new Error('Fixture database failure');
+    const page = eventList(
+      eventReader(async (statement) => {
+        if (step === 'rows' && statement.includes('COUNT(*)')) return { rows: [{ count: '9' }] };
+        throw cause;
+      }),
+    );
+    await assert.rejects(page({ searchParams: Promise.resolve({}) }), (error) => {
+      assert.ok(error instanceof Error && '_tag' in error && 'step' in error);
+      assert.equal(error._tag, 'EventListReadError');
+      assert.equal(error.step, step);
+      assert.equal(error.cause, cause);
+      return true;
+    });
+  });
+}
+
+test('a missing or invalid database count fails before loading the event rows', async () => {
+  for (const countRows of [
+    [],
+    [{ count: '' }],
+    [{ count: '-1' }],
+    [{ count: '9007199254740992' }],
+  ]) {
+    let queries = 0;
+    const page = eventList(
+      eventReader(async () => {
+        queries += 1;
+        return { rows: countRows };
+      }),
+    );
+    await assert.rejects(page({ searchParams: Promise.resolve({}) }), (error) => {
+      assert.ok(error instanceof Error && '_tag' in error && 'step' in error);
+      assert.equal(error._tag, 'EventListReadError');
+      assert.equal(error.step, 'count');
+      assert.ok(error.cause instanceof Error && '_tag' in error.cause);
+      assert.equal(error.cause._tag, 'SchemaError');
+      return true;
+    });
+    assert.equal(queries, 1);
+  }
+});

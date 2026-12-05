@@ -1,73 +1,41 @@
-const assert = require('node:assert/strict');
-const { execFile, spawn } = require('node:child_process');
-const { randomUUID } = require('node:crypto');
-const { before, test } = require('node:test');
-const { promisify } = require('node:util');
-const loadStreckAction = require('../streck-action.cjs');
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { before, test } from 'node:test';
+import { promisify } from 'node:util';
+import { loadStreckAction } from '../streck-action.ts';
+import { postgresFixture, sqlLiteral } from './postgres.ts';
 
-const container = process.env.STRECK_TEST_CONTAINER;
-assert.ok(container, 'Set STRECK_TEST_CONTAINER to a disposable PostgreSQL container');
-assert.ok(
-  process.env.STRECK_TEST_DATABASE_URL,
-  'Set STRECK_TEST_DATABASE_URL to its published port',
-);
-const schema = `streck_test_${randomUUID().replaceAll('-', '')}`;
-const migrationUrl = new URL(process.env.STRECK_TEST_DATABASE_URL);
-migrationUrl.searchParams.set('search_path', schema);
 const userId = randomUUID();
 let sessionVersion = 0;
-const runCommand = promisify(execFile);
+const { schema, psql, execute } = postgresFixture(`
+  CREATE TABLE users (id uuid PRIMARY KEY, balance integer NOT NULL, role varchar(255), password text NOT NULL);
+  CREATE TABLE settings (key text PRIMARY KEY, value text);
+  CREATE TABLE streck (id uuid PRIMARY KEY, user_id uuid NOT NULL REFERENCES users, amount integer NOT NULL, num_streck integer NOT NULL);
+  INSERT INTO users VALUES ('${userId}', 0, 'Marskalk', 'first-fixture-hash');
+`);
 
-function dbmate(...args) {
-  return runCommand('pnpm', args, {
-    env: { ...process.env, MIGRATION_DATABASE_URL: migrationUrl.href },
-  });
-}
-
-function psql(sql) {
-  return new Promise((resolve, reject) => {
-    const process = spawn('docker', [
-      'exec',
-      '-i',
-      container,
-      'psql',
-      '-XAtq',
-      '-U',
-      'postgres',
-      '-v',
-      'ON_ERROR_STOP=1',
-    ]);
-    let output = '';
-    let error = '';
-    process.on('error', reject);
-    process.stdout.on('data', (data) => (output += data));
-    process.stderr.on('data', (data) => (error += data));
-    process.on('close', (code) => (code === 0 ? resolve(output.trim()) : reject(new Error(error))));
-    process.stdin.end(`SET search_path TO ${schema};\n${sql}\n`);
-  });
-}
-
-const literal = (value) => `'${String(value).replaceAll("'", "''")}'`;
-const buy = loadStreckAction(
-  async () => ({ user: { id: userId }, sessionVersion }),
-  async (parts, ...values) => {
-    const query = parts.reduce((sql, part, index) => sql + (index ? `$${index}` : '') + part, '');
-    const result = await psql(
-      `PREPARE purchase AS ${query}; EXECUTE purchase(${values.map(literal).join(',')});`,
-    );
-    return { rows: result ? [{ id: result }] : [] };
-  },
+const fixtureUrl = process.env.POSTGRES_TEST_DATABASE_URL;
+assert.ok(
+  fixtureUrl,
+  'Set POSTGRES_TEST_DATABASE_URL to the disposable container’s published port',
 );
+const migrationUrl = new URL(fixtureUrl);
+assert.ok(
+  ['localhost', '127.0.0.1', '[::1]'].includes(migrationUrl.hostname),
+  'Use a loopback connection for the PostgreSQL fixture',
+);
+migrationUrl.searchParams.set('search_path', schema);
+
+const runCommand = promisify(execFile);
+function dbmate(script: 'db:status' | 'db:migrate', ...args: string[]) {
+  return runCommand('npm', ['run', script, '--', ...args], {
+    env: { ...process.env, MIGRATION_DATABASE_URL: migrationUrl.href },
+    timeout: 20_000,
+  });
+}
 
 before(async () => {
-  await psql(`
-    CREATE SCHEMA ${schema};
-    SET search_path TO ${schema};
-    CREATE TABLE users (id uuid PRIMARY KEY, balance integer NOT NULL, role text NOT NULL, password text NOT NULL);
-    CREATE TABLE settings (key text PRIMARY KEY, value text);
-    CREATE TABLE streck (id uuid PRIMARY KEY, user_id uuid NOT NULL REFERENCES users, amount integer NOT NULL, num_streck integer NOT NULL);
-    INSERT INTO users VALUES ('${userId}', 0, 'Marskalk', 'first-fixture-hash');
-  `);
   await assert.rejects(dbmate('db:status', '--exit-code'), {
     code: 1,
     stdout: /\[ \].*001_session_version\.sql/,
@@ -78,11 +46,19 @@ before(async () => {
   await dbmate('db:status', '--exit-code');
 });
 
-async function reset(balance, price, role = 'Marskalk') {
+const buy = loadStreckAction(
+  async () => ({ user: { id: userId }, sessionVersion }),
+  async (parts, ...values) => {
+    const id = await execute(parts, ...values);
+    return { rows: id ? [{ id }] : [] };
+  },
+);
+
+async function reset(balance: number, price: number | string | undefined, role = 'Marskalk') {
   await psql(`
     TRUNCATE streck, settings;
-    UPDATE users SET balance = ${balance}, role = ${literal(role)};
-    ${price === undefined ? '' : `INSERT INTO settings VALUES ('streck_price', ${literal(price)});`}
+    UPDATE users SET balance = ${balance}, role = ${sqlLiteral(role)};
+    ${price === undefined ? '' : `INSERT INTO settings VALUES ('streck_price', ${sqlLiteral(price)});`}
   `);
 }
 const ledger = () =>
@@ -105,7 +81,7 @@ test('a seven-pack still costs 100 kr when the ordinary price is invalid', async
 });
 
 test('normal quantities retain pricing and the balance surcharge', async () => {
-  for (const [amount, balance, price, charge] of [
+  const cases: [amount: number, balance: number, price: number | undefined, charge: number][] = [
     [7, 1000, 20, 140],
     [7, -100, 20, 175],
     [7, 0, 20, 170],
@@ -114,7 +90,8 @@ test('normal quantities retain pricing and the balance surcharge', async () => {
     [1, -1, 30, 35],
     [776, 20000, 20, 15520],
     [778, 20000, 20, 15560],
-  ]) {
+  ];
+  for (const [amount, balance, price, charge] of cases) {
     await reset(balance, price);
     await buy(amount, randomUUID());
     assert.equal(await ledger(), `${balance - charge}\n${charge}|${amount}`);

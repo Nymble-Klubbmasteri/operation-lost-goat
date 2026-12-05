@@ -4,12 +4,13 @@ To visit the live version: [nkm.thskth.se](nkm.thskth.se)
 
 ## Getting Started
 
-Use Node.js 24 and the pnpm version pinned in `package.json`. With Corepack:
+First, run the development server:
 
 ```bash
-corepack enable pnpm
-pnpm install --frozen-lockfile
-pnpm dev
+# För att köra lokalt
+npm run dev
+# För att testa ifall det kommer funka i prod:
+npm run build
 ```
 
 Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
@@ -18,42 +19,59 @@ This project uses [`next/font`](https://nextjs.org/docs/basic-features/font-opti
 
 ## Database migrations
 
-Set `MIGRATION_DATABASE_URL` to a direct, unpooled PostgreSQL connection for the intended
+Set `MIGRATION_DATABASE_URL` to a direct PostgreSQL connection for the intended
 database, using a role with schema change permissions.
 
 ```bash
-pnpm db:status
-pnpm db:migrate
-pnpm db:status --exit-code
+npm ci --ignore-scripts
+npm run db:status
+npm run db:migrate
+npm run db:status -- --exit-code
 ```
 
-Run pending migrations before deploying code that depends on them. Migration `001` can run
-while the previous release is serving traffic. If a table lock blocks the schema change for
-five seconds, the migration rolls back and can be retried. For a fresh development database, seed the base
-tables first. Keep migration `001` applied during an application rollback to preserve session
-revocation history.
+dbmate records applied versions in the target database’s `schema_migrations`
+table. Add a new file for each later schema change. Seed the base tables before
+migrating a fresh development database.
 
-dbmate applies the SQL in `migrations/` in version order and records applied versions in the
-target database’s `schema_migrations` table. Leave applied files in place and add a new
-migration for later schema changes.
+Apply migration `001` before merging the auth release, because merging deploys
+the application. The current release can keep serving traffic while the additive
+migration runs. If a table lock blocks the change for five seconds, dbmate rolls
+back the migration and it can be retried.
+
+Keep the migration applied during an application rollback. For an emergency
+rollback to code that predates session version checks, redeploy that code with a
+fresh `AUTH_SECRET` before switching production traffic to it. This signs
+everyone out and keeps revoked cookies from being accepted by the older code.
+Vercel Instant Rollback restores the old deployment’s environment variables, so
+use a new deployment for this recovery.
 
 ## Code quality
 
-| Command             | Purpose                                                                    |
-| ------------------- | -------------------------------------------------------------------------- |
-| `pnpm lint`         | Run Oxlint; warnings fail the check.                                       |
-| `pnpm lint:fix`     | Apply safe lint fixes.                                                     |
-| `pnpm format`       | Format supported files with Oxfmt, including Tailwind class sorting.       |
-| `pnpm format:check` | Check formatting without changing files.                                   |
-| `pnpm typecheck`    | Run TypeScript checks without requiring a build or production credentials. |
-| `pnpm test`         | Run the regression tests with mocked saves and database calls.             |
-| `pnpm check`        | Run lint, formatting, type checks and tests.                               |
+Use Node.js 24 and install the locked dependencies with `npm ci`.
 
-GitHub Actions runs these checks, a production smoke test, and PostgreSQL migration and purchase tests for pull requests and pushes to `main`.
-To run the PostgreSQL tests locally, set `STRECK_TEST_CONTAINER` and
-`STRECK_TEST_DATABASE_URL` to a disposable Docker container and its published connection URL,
-then run `pnpm test:streck-db`.
-`pnpm build` runs Oxlint and the formatting check before building Next.js.
+| Command                    | Purpose                                                                    |
+| -------------------------- | -------------------------------------------------------------------------- |
+| `npm run lint`             | Run Oxlint; warnings fail the check.                                       |
+| `npm run lint:fix`         | Apply safe lint fixes.                                                     |
+| `npm run format`           | Format supported files with Oxfmt, including Tailwind class sorting.       |
+| `npm run format:check`     | Check formatting without changing files.                                   |
+| `npm run typecheck`        | Run TypeScript checks without requiring a build or production credentials. |
+| `npm test`                 | Run the TypeScript regression tests with local fixtures.                   |
+| `npm run check`            | Run lint, formatting, type checks and tests.                               |
+| `npm run test:smoke`       | Build and exercise the app with local fixtures.                            |
+| `npm run test:integration` | Run the PostgreSQL suites against a disposable Docker container.           |
+
+GitHub Actions runs one quality job for pull requests and pushes to `main`.
+It uses one PostgreSQL service and one integration step. Add TypeScript test
+files under `tests/` for local fixtures or `tests/integration/` for behavior
+that needs PostgreSQL. Both are picked up by the existing commands.
+
+To run the PostgreSQL suite locally, start a disposable PostgreSQL 17 container
+with a port published on loopback. Set `POSTGRES_TEST_CONTAINER` to its name or
+ID and `POSTGRES_TEST_DATABASE_URL` to the URL for that published port. Each
+suite uses its own temporary schema and drops it when the suite ends.
+
+`npm run build` runs Oxlint and the formatting check before building Next.js.
 A full build still requires the application environment variables.
 
 VS Code recommends the official Oxc extension and uses it for format-on-save.

@@ -1,17 +1,21 @@
-const assert = require('node:assert/strict');
-const { spawn, spawnSync } = require('node:child_process');
-const { mkdtempSync, rmSync, writeFileSync } = require('node:fs');
-const { tmpdir } = require('node:os');
-const { join } = require('node:path');
-const { test } = require('node:test');
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test, type TestContext } from 'node:test';
+import sharp from 'sharp';
 
-const root = join(__dirname, '../..');
-const next = require.resolve('next/dist/bin/next');
 const memberId = '00000000-0000-4000-8000-000000000001';
+const directory = import.meta.dirname;
+const root = join(directory, '../..');
+const next = createRequire(import.meta.url).resolve('next/dist/bin/next');
 const env = {
   PATH: process.env.PATH,
-  NODE_OPTIONS: `--require="${join(__dirname, 'database.cjs')}"`,
-  NEXT_FONT_GOOGLE_MOCKED_RESPONSES: join(__dirname, 'fonts.cjs'),
+  NODE_ENV: 'production' as const,
+  NODE_OPTIONS: `--require="${join(directory, 'database.cjs')}"`,
+  NEXT_FONT_GOOGLE_MOCKED_RESPONSES: join(directory, 'fonts.cjs'),
   NEXT_TELEMETRY_DISABLED: '1',
   POSTGRES_URL:
     'postgresql://fixture:fixture@nkm-fixture-pooler.example.test/fixture?sslmode=require',
@@ -21,12 +25,19 @@ const env = {
   GCS_BUCKET_NAME: 'nkm-fixture',
 };
 
-function decodeAttribute(value) {
-  const entities = { amp: '&', quot: '"', apos: "'", '#x27': "'", lt: '<', gt: '>' };
+function decodeAttribute(value: string) {
+  const entities: Record<string, string> = {
+    amp: '&',
+    quot: '"',
+    apos: "'",
+    '#x27': "'",
+    lt: '<',
+    gt: '>',
+  };
   return value.replace(/&([^;]+);/g, (original, entity) => entities[entity] ?? original);
 }
 
-function actionForm(html, marker) {
+function actionForm(html: string, marker: string) {
   const form = html.match(/<form\b[\s\S]*?<\/form>/g)?.find((item) => item.includes(marker));
   assert.ok(form, `Expected a rendered form containing ${marker}`);
   const fields = new FormData();
@@ -38,7 +49,7 @@ function actionForm(html, marker) {
   return fields;
 }
 
-async function startServer(t, serverEnv) {
+async function startServer(t: TestContext, serverEnv: NodeJS.ProcessEnv) {
   const server = spawn(
     process.execPath,
     [next, 'start', '--hostname', '127.0.0.1', '--port', '0'],
@@ -54,7 +65,7 @@ async function startServer(t, serverEnv) {
     server.kill();
     if (!passed) t.diagnostic(output);
   });
-  const origin = await new Promise((resolve, reject) => {
+  const origin = await new Promise<string>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('Next did not start in time')), 10_000);
     server.once('error', reject);
     server.once('exit', (code) => reject(new Error(`Next exited with code ${code}`)));
@@ -80,7 +91,7 @@ test(
     t.after(() => rmSync(fixtureDir, { recursive: true, force: true }));
     const permissionsPath = join(fixtureDir, 'permissions.json');
     const eventPath = join(fixtureDir, 'event.json');
-    const setPermissions = (permissions) =>
+    const setPermissions = (permissions: { role: string; isAdmin: boolean }) =>
       writeFileSync(permissionsPath, JSON.stringify(permissions));
     const event = {
       id: '00000000-0000-4000-8000-000000000002',
@@ -90,7 +101,7 @@ test(
       start_work_time: '10:00',
       workers: [memberId],
     };
-    const setEvent = (overrides = {}) =>
+    const setEvent = (overrides: Partial<typeof event> = {}) =>
       writeFileSync(eventPath, JSON.stringify({ ...event, ...overrides }));
     setPermissions({ role: 'Qnekt', isAdmin: false });
     setEvent();
@@ -109,9 +120,9 @@ test(
     assert.equal(build.status, 0, build.stdout + build.stderr);
     const server = await startServer(t, serverEnv);
     let session = '';
-    async function request(path, body) {
-      const headers = { origin: server.origin };
-      if (session) headers.cookie = session;
+    async function request(path: string, body?: FormData) {
+      const headers = new Headers({ origin: server.origin });
+      if (session) headers.set('cookie', session);
       const response = await fetch(server.origin + path, {
         body,
         method: body ? 'POST' : 'GET',
@@ -131,7 +142,9 @@ test(
 
     const anonymous = await request('/dashboard');
     assert.equal(anonymous.status, 307);
-    assert.equal(new URL(anonymous.headers.get('location'), server.origin).pathname, '/login');
+    const loginLocation = anonymous.headers.get('location');
+    assert.ok(loginLocation);
+    assert.equal(new URL(loginLocation, server.origin).pathname, '/login');
     assert.equal((await request('/api/session/permissions')).status, 401);
 
     const login = await request('/login');
@@ -182,7 +195,7 @@ test(
     );
     assert.equal(staleAdminSubmission.status, 303);
     assert.equal(
-      new URL(staleAdminSubmission.headers.get('location'), server.origin).pathname,
+      new URL(staleAdminSubmission.headers.get('location') ?? '', server.origin).pathname,
       '/dashboard',
     );
 
@@ -201,6 +214,10 @@ test(
     });
     assert.equal((await request(exportRoute)).status, 404);
     session = signedInSession;
+
+    const catalogue = await request('/dashboard/items?query=fixture');
+    assert.equal(catalogue.status, 200);
+    assert.match(await catalogue.text(), /Fixture Soda/);
 
     const profile = await request('/dashboard/profile');
     assert.equal(profile.status, 200);
@@ -222,9 +239,17 @@ test(
     assert.equal(saved.status, 200);
     // Verify the visible confirmation as it arrives, then verify the persisted read below.
     let savedHtml = '';
-    for await (const chunk of saved.body) {
-      savedHtml += Buffer.from(chunk).toString();
-      if (savedHtml.includes('Profilen uppdaterades!')) break;
+    assert.ok(saved.body);
+    const reader = saved.body.getReader();
+    const decoder = new TextDecoder();
+    try {
+      while (!savedHtml.includes('Profilen uppdaterades!')) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        savedHtml += decoder.decode(value, { stream: true });
+      }
+    } finally {
+      await reader.cancel();
     }
     assert.match(savedHtml, /Profilen uppdaterades!/);
     assert.match(await (await request('/dashboard/profile')).text(), /Fixture Updated/);
@@ -240,7 +265,7 @@ test(
       const rejected = await request(reportRoute, reportForm);
       assert.equal(rejected.status, 303);
       assert.equal(
-        new URL(rejected.headers.get('location'), server.origin).pathname,
+        new URL(rejected.headers.get('location') ?? '', server.origin).pathname,
         '/dashboard/schedule',
       );
     }
@@ -250,18 +275,15 @@ test(
 
     const image = await request('/_next/image?url=%2Fnkm%2Fskold.png&w=128&q=75');
     assert.equal(image.status, 200);
-    assert.match(image.headers.get('content-type'), /^image\//);
-    assert.equal(
-      (await require('sharp')(Buffer.from(await image.arrayBuffer())).metadata()).width,
-      128,
-    );
+    assert.match(image.headers.get('content-type') ?? '', /^image\//);
+    assert.equal((await sharp(Buffer.from(await image.arrayBuffer())).metadata()).width, 128);
 
     const previousSession = session;
     profileForm.set('password', 'updated-fixture-passphrase');
     const passwordChanged = await request('/dashboard/profile', profileForm);
     assert.equal(passwordChanged.status, 303);
     assert.equal(
-      new URL(passwordChanged.headers.get('location'), server.origin).pathname,
+      new URL(passwordChanged.headers.get('location') ?? '', server.origin).pathname,
       '/login',
     );
     assert.equal(session, '');
@@ -272,7 +294,7 @@ test(
     const staleProfileSave = await request('/dashboard/profile', profileForm);
     assert.equal(staleProfileSave.status, 303);
     assert.equal(
-      new URL(staleProfileSave.headers.get('location'), server.origin).pathname,
+      new URL(staleProfileSave.headers.get('location') ?? '', server.origin).pathname,
       '/login',
     );
     const loginAfterReset = await request('/login');

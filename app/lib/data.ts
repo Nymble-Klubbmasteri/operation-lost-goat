@@ -10,11 +10,9 @@ import {
   Setting,
   DisplayWorkers,
   TimeReport,
-  Item,
   PicklistItem,
 } from '@/app/lib/definitions';
 import { unstable_noStore as noStore } from 'next/cache';
-import { canViewRestrictedEvents } from './event-visibility';
 
 const ITEMS_PER_PAGE = 7;
 
@@ -196,24 +194,6 @@ export async function fetchStreckUsersPages(query: string) {
   } catch (error) {
     console.error('Database Error:', error);
     throw new Error('Failed to fetch number of users.');
-  }
-}
-
-export async function fetchItemsPages(query: string) {
-  noStore();
-  try {
-    const count = await sql`
-      SELECT COUNT(*)
-      FROM items
-      WHERE
-        items.name ILIKE ${`%${query}%`}
-    `;
-
-    const totalPages = Math.ceil(Number(count.rows[0].count) / ITEMS_PER_PAGE);
-    return totalPages;
-  } catch (error) {
-    console.error('Database Error;', error);
-    throw new Error('Failed to fetch number of items.');
   }
 }
 
@@ -441,57 +421,6 @@ export async function fetchStreckFilteredUsers(query: string, currentPage: numbe
   }
 }
 
-// Count and rows must use the same search, date cutoff and role visibility.
-const visibleEventsWhere = `
-  events.name ILIKE $1
-  AND events.date > $2
-  AND ($3::boolean OR events.type IS DISTINCT FROM 3)
-`;
-
-export async function fetchVisibleEventsPage(
-  query: string,
-  requestedPage: number,
-  role: string,
-  sort: 'name' | 'date' = 'date',
-  order: 'DESC' | 'ASC' = 'ASC',
-) {
-  noStore();
-  if (!role) return { events: [] as EventsTable[], currentPage: 1, totalPages: 0 };
-
-  const filters = [
-    `%${query}%`,
-    new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
-    canViewRestrictedEvents(role),
-  ];
-  // Only these literal identifiers/directions can enter the SQL string.
-  const column = sort === 'name' ? 'events.name' : 'events.date';
-  const direction = order === 'DESC' ? 'DESC' : 'ASC';
-
-  try {
-    const count = await sql.query<{ count: string }>(
-      `SELECT COUNT(*) AS count FROM events WHERE ${visibleEventsWhere}`,
-      filters,
-    );
-    const totalPages = Math.ceil(Number(count.rows[0].count) / ITEMS_PER_PAGE);
-    const validPage = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
-    const currentPage = Math.min(validPage, Math.max(1, totalPages));
-    if (totalPages === 0) return { events: [] as EventsTable[], currentPage, totalPages };
-
-    const result = await sql.query<EventsTable>(
-      `SELECT events.id, events.name, events.date, events.type
-       FROM events
-       WHERE ${visibleEventsWhere}
-       ORDER BY ${column} ${direction}, events.id ASC
-       LIMIT $4 OFFSET $5`,
-      [...filters, ITEMS_PER_PAGE, (currentPage - 1) * ITEMS_PER_PAGE],
-    );
-    return { events: result.rows, currentPage, totalPages };
-  } catch (error) {
-    console.error('Database Error:', error);
-    throw new Error('Failed to fetch events.');
-  }
-}
-
 export async function fetchFilteredEventsAdmin(
   query: string,
   currentPage: number,
@@ -535,54 +464,6 @@ export async function fetchFilteredEventsAdmin(
   } catch (error) {
     console.error('Database Error:', error);
     throw new Error('Failed to fetch events.');
-  }
-}
-
-export async function fetchFilteredItems(
-  query: string,
-  currentPage: number,
-  sort: 'name' | 'price' = 'name',
-) {
-  noStore();
-  const orderByColumn = sort === 'name' ? 'name' : 'price';
-  const offset = (currentPage - 1) * ITEMS_PER_PAGE;
-
-  try {
-    let queryResult;
-    if (orderByColumn === 'name') {
-      queryResult = await sql<Item>`
-        SELECT
-          items.id,
-          items.name,
-          items.price,
-          items.price_l2,
-          items.type
-        FROM items
-        WHERE
-          items.name ILIKE ${`%${query}%`}
-        ORDER BY items.name DESC
-        LIMIT ${ITEMS_PER_PAGE} OFFSET ${offset}
-      `;
-    } else {
-      queryResult = await sql<Item>`
-        SELECT
-          items.id,
-          items.name,
-          items.price,
-          items.price_l2,
-          items.type
-        FROM items
-        WHERE
-          items.name ILIKE ${`%${query}%`}
-        ORDER BY items.price DESC
-        LIMIT ${ITEMS_PER_PAGE} OFFSET ${offset}
-      `;
-    }
-
-    return queryResult.rows;
-  } catch (error) {
-    console.error('Database Error:', error);
-    throw new Error('Failed to fetch items.');
   }
 }
 

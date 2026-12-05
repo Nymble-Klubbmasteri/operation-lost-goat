@@ -1,8 +1,8 @@
-const assert = require('node:assert/strict');
-const { readFileSync } = require('node:fs');
-const { test } = require('node:test');
-const vm = require('node:vm');
-const ts = require('typescript');
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import vm from 'node:vm';
+import ts from 'typescript';
 
 const source = readFileSync('app/lib/data.ts', 'utf8');
 const parsed = ts.createSourceFile('data.ts', source, ts.ScriptTarget.Latest, true);
@@ -25,14 +25,14 @@ const publicFields = [
   'priority',
 ];
 
-async function members(rows, role = 'Marskalk') {
-  const exports = {};
-  const queries = [];
+async function members(rows: Record<string, unknown>[], role = 'Marskalk') {
+  const exports = {} as typeof import('../app/lib/data');
+  const queries: { statement: string; values: unknown[] }[] = [];
   vm.runInNewContext(compiled, {
     exports,
     console,
     noStore() {},
-    sql: async (parts, ...values) => {
+    sql: async (parts: TemplateStringsArray, ...values: unknown[]) => {
       queries.push({ statement: parts.join('?'), values });
       return { rows };
     },
@@ -59,7 +59,8 @@ test('public member data cannot serialize private user columns', async () => {
   assert.deepEqual(Object.keys(result[0]).sort(), [...publicFields].sort());
   assert.deepEqual(JSON.parse(JSON.stringify(result)), [publicMember]);
   assert.equal(JSON.stringify(row), before);
-  const projection = queries[0].statement.match(/SELECT([\s\S]*?)FROM users/i)[1];
+  const projection = queries[0].statement.match(/SELECT([\s\S]*?)FROM users/i)?.[1];
+  assert.ok(projection);
   assert.deepEqual(
     projection
       .split(',')
