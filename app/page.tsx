@@ -6,10 +6,37 @@ import Link from 'next/link';
 import { lusitana } from '@/app/ui/fonts';
 import Image from 'next/image';
 import logo from '@/public/nkm/skold.png';
+import { unstable_cache } from 'next/cache';
+import { connection } from 'next/server';
+import { Suspense } from 'react';
 
-export default async function Page() {
-  const upcoming = await getUpcomingPub();
+const getCachedUpcomingPub = unstable_cache(getUpcomingPub, ['upcoming-public-event'], {
+  revalidate: 300,
+});
 
+async function UpcomingPub() {
+  await connection();
+  // The home page can still render when the event query fails.
+  const upcoming = await getCachedUpcomingPub().catch(() => undefined);
+  if (!upcoming) return null;
+
+  return (
+    <div className="rounded bg-blue-100 p-4 text-sm text-blue-900 dark:bg-blue-900 dark:text-blue-100">
+      <p className="font-semibold">Nästa event:</p>
+      <p>{upcoming.name}</p>
+      <p>
+        {new Date(upcoming.date).toLocaleDateString('sv-SE', {
+          weekday: 'long',
+          year: 'numeric',
+          month: 'long',
+          day: 'numeric',
+        })}
+      </p>
+    </div>
+  );
+}
+
+export default function Page() {
   return (
     <main className="flex min-h-screen flex-col p-6">
       <div className="flex h-20 shrink-0 items-end rounded-lg bg-blue-500 p-4 md:h-52 dark:bg-blue-900">
@@ -23,20 +50,9 @@ export default async function Page() {
             <strong>Välkommen till NKMs nya hemsida</strong>
           </p>
 
-          {upcoming && (
-            <div className="rounded bg-blue-100 p-4 text-sm text-blue-900 dark:bg-blue-900 dark:text-blue-100">
-              <p className="font-semibold">Nästa event:</p>
-              <p>{upcoming.name}</p>
-              <p>
-                {new Date(upcoming.date).toLocaleDateString('sv-SE', {
-                  weekday: 'long',
-                  year: 'numeric',
-                  month: 'long',
-                  day: 'numeric',
-                })}
-              </p>
-            </div>
-          )}
+          <Suspense fallback={null}>
+            <UpcomingPub />
+          </Suspense>
 
           <div className="flex flex-col gap-4 sm:flex-row">
             <Link
