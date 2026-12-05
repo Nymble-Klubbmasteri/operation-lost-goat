@@ -15,7 +15,7 @@ import {
 import Link from 'next/link';
 import { Button } from '@/app/ui/button';
 import { createEvent, updateEvent } from '@/app/lib/actions';
-import { useActionState } from 'react';
+import { startTransition, useActionState, useState, type FormEvent } from 'react';
 import { AdminRemoveUserFromEvent } from '@/app/lib/actions';
 import {
   formatDateToLocal,
@@ -23,17 +23,35 @@ import {
   eventTypeIsPaid,
   event_types,
 } from '@/app/lib/utils';
-import { useState } from 'react';
+
+function FieldError({ id, message }: { id: string; message?: string }) {
+  if (!message) return null;
+  return (
+    <p id={id} className="mt-1 text-sm text-red-700 dark:text-red-300">
+      {message}
+    </p>
+  );
+}
 
 export default function Form({ event, users }: { event: EventForm | null; users: UserField[] }) {
   const initialState = { message: '', errors: {} };
   const createOrUpdateEvent = event ? updateEvent.bind(null, event.id) : createEvent;
-  const [_, dispatch] = useActionState(createOrUpdateEvent, initialState);
+  const [state, dispatch, pending] = useActionState(createOrUpdateEvent, initialState);
   const [type, setType] = useState(event ? event.type : null);
 
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending) return;
+    const formData = new FormData(event.currentTarget);
+    startTransition(() => dispatch(formData));
+  }
+
   return (
-    <form action={dispatch}>
-      <div className="rounded-md bg-surface-light p-4 md:p-6 dark:bg-surface-dark">
+    <form action={dispatch} onSubmit={submit} aria-busy={pending}>
+      <fieldset
+        disabled={pending}
+        className="min-w-0 rounded-md bg-surface-light p-4 md:p-6 dark:bg-surface-dark"
+      >
         {/* Event Name */}
         <div className="mb-4">
           <label htmlFor="name" className="mb-2 block text-sm font-medium">
@@ -48,10 +66,12 @@ export default function Form({ event, users }: { event: EventForm | null; users:
                 placeholder="Ange eventnamn..."
                 defaultValue={event ? event.name : ''}
                 className="peer block w-full rounded-md border border-gray-200 bg-white py-2 pl-10 text-sm text-gray-900 outline-2 placeholder:text-gray-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:placeholder:text-gray-400"
-                aria-describedby="events-error"
+                aria-invalid={Boolean(state.errors?.name)}
+                aria-describedby="name-error"
                 required
               />
-              <NewspaperIcon className="pointer-events-none absolute left-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-gray-500 peer-focus:text-gray-900 dark:text-gray-400 dark:peer-focus:text-gray-100" />
+              <FieldError id="name-error" message={state.errors?.name} />
+              <NewspaperIcon className="pointer-events-none absolute left-3 top-5 h-[18px] w-[18px] -translate-y-1/2 text-gray-500 peer-focus:text-gray-900 dark:text-gray-400 dark:peer-focus:text-gray-100" />
             </div>
           </div>
         </div>
@@ -69,10 +89,12 @@ export default function Form({ event, users }: { event: EventForm | null; users:
                 type="time"
                 defaultValue={event ? event.start_work_time : ''}
                 className="rounded-md border border-gray-200 bg-white py-2 pl-10 pr-2 text-sm text-gray-900 outline-2 placeholder:text-gray-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:placeholder:text-gray-400"
-                aria-describedby="work-time-error"
+                aria-invalid={Boolean(state.errors?.start_work_time)}
+                aria-describedby="start_work_time-error"
                 required
               />
-              <ClockIcon className="pointer-events-none absolute left-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-gray-500 dark:text-gray-400" />
+              <FieldError id="start_work_time-error" message={state.errors?.start_work_time} />
+              <ClockIcon className="pointer-events-none absolute left-3 top-5 h-[18px] w-[18px] -translate-y-1/2 text-gray-500 dark:text-gray-400" />
             </div>
             <p className="flex items-center justify-center px-2 font-bold">-</p>
             <div className="relative">
@@ -82,10 +104,12 @@ export default function Form({ event, users }: { event: EventForm | null; users:
                 type="time"
                 defaultValue={event ? event.end_work_time : ''}
                 className="w-35 rounded-md border border-gray-200 bg-white py-2 pl-10 pr-2 text-sm text-gray-900 outline-2 placeholder:text-gray-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:placeholder:text-gray-400"
-                aria-describedby="work-time-error"
+                aria-invalid={Boolean(state.errors?.end_work_time)}
+                aria-describedby="end_work_time-error"
                 required
               />
-              <ClockIcon className="pointer-events-none absolute left-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-gray-500 dark:text-gray-400" />
+              <FieldError id="end_work_time-error" message={state.errors?.end_work_time} />
+              <ClockIcon className="pointer-events-none absolute left-3 top-5 h-[18px] w-[18px] -translate-y-1/2 text-gray-500 dark:text-gray-400" />
             </div>
           </div>
         </div>
@@ -103,10 +127,12 @@ export default function Form({ event, users }: { event: EventForm | null; users:
                 type="time"
                 defaultValue={event ? event.start_event_time : ''}
                 className="rounded-md border border-gray-200 bg-white py-2 pl-10 pr-2 text-sm text-gray-900 outline-2 placeholder:text-gray-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:placeholder:text-gray-400"
-                aria-describedby="event-time-error"
+                aria-invalid={Boolean(state.errors?.start_event_time)}
+                aria-describedby="start_event_time-error"
                 required
               />
-              <ClockIcon className="pointer-events-none absolute left-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-gray-500 dark:text-gray-400" />
+              <FieldError id="start_event_time-error" message={state.errors?.start_event_time} />
+              <ClockIcon className="pointer-events-none absolute left-3 top-5 h-[18px] w-[18px] -translate-y-1/2 text-gray-500 dark:text-gray-400" />
             </div>
             <p className="flex items-center justify-center px-2 font-bold">-</p>
             <div className="relative">
@@ -116,10 +142,12 @@ export default function Form({ event, users }: { event: EventForm | null; users:
                 type="time"
                 defaultValue={event ? event.end_event_time : ''}
                 className="w-35 rounded-md border border-gray-200 bg-white py-2 pl-10 pr-2 text-sm text-gray-900 outline-2 placeholder:text-gray-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:placeholder:text-gray-400"
-                aria-describedby="event-time-error"
+                aria-invalid={Boolean(state.errors?.end_event_time)}
+                aria-describedby="end_event_time-error"
                 required
               />
-              <ClockIcon className="pointer-events-none absolute left-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-gray-500 dark:text-gray-400" />
+              <FieldError id="end_event_time-error" message={state.errors?.end_event_time} />
+              <ClockIcon className="pointer-events-none absolute left-3 top-5 h-[18px] w-[18px] -translate-y-1/2 text-gray-500 dark:text-gray-400" />
             </div>
           </div>
         </div>
@@ -139,16 +167,18 @@ export default function Form({ event, users }: { event: EventForm | null; users:
                 defaultValue={event ? event.sought_workers : ''}
                 placeholder="Ange antal arbetare..."
                 className="peer block w-full rounded-md border border-gray-200 bg-white py-2 pl-10 text-sm text-gray-900 outline-2 placeholder:text-gray-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:placeholder:text-gray-400"
-                aria-describedby="workers-error"
+                aria-invalid={Boolean(state.errors?.sought_workers)}
+                aria-describedby="sought_workers-error"
                 required
               />
-              <UsersIcon className="pointer-events-none absolute left-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-gray-500 peer-focus:text-gray-900 dark:text-gray-400 dark:peer-focus:text-gray-100" />
+              <FieldError id="sought_workers-error" message={state.errors?.sought_workers} />
+              <UsersIcon className="pointer-events-none absolute left-3 top-5 h-[18px] w-[18px] -translate-y-1/2 text-gray-500 peer-focus:text-gray-900 dark:text-gray-400 dark:peer-focus:text-gray-100" />
             </div>
           </div>
         </div>
 
         {/* Workers */}
-        {event && event.workers.length > 0 && (
+        {event?.workers?.length ? (
           <div className="mb-4">
             <label className="mb-2 block text-sm font-medium">Uppskrivna</label>
             <ul className="space-y-2">
@@ -173,10 +203,10 @@ export default function Form({ event, users }: { event: EventForm | null; users:
               })}
             </ul>
           </div>
-        )}
+        ) : null}
 
         {/* Reserves */}
-        {event && event.reserves.length > 0 && (
+        {event?.reserves?.length ? (
           <div className="mb-4">
             <label className="mb-2 block text-sm font-medium">Reserver</label>
             <ul className="space-y-2">
@@ -201,7 +231,7 @@ export default function Form({ event, users }: { event: EventForm | null; users:
               })}
             </ul>
           </div>
-        )}
+        ) : null}
 
         {/* Event Locations */}
         <div className="mb-4">
@@ -217,10 +247,12 @@ export default function Form({ event, users }: { event: EventForm | null; users:
                 placeholder="Ange lokaler..."
                 defaultValue={event ? event.locations : ''}
                 className="peer block w-full rounded-md border border-gray-200 bg-white py-2 pl-10 text-sm text-gray-900 outline-2 placeholder:text-gray-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:placeholder:text-gray-400"
+                aria-invalid={Boolean(state.errors?.locations)}
                 aria-describedby="locations-error"
                 required
               />
-              <HomeIcon className="pointer-events-none absolute left-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-gray-500 peer-focus:text-gray-900 dark:text-gray-400 dark:peer-focus:text-gray-100" />
+              <FieldError id="locations-error" message={state.errors?.locations} />
+              <HomeIcon className="pointer-events-none absolute left-3 top-5 h-[18px] w-[18px] -translate-y-1/2 text-gray-500 peer-focus:text-gray-900 dark:text-gray-400 dark:peer-focus:text-gray-100" />
             </div>
           </div>
         </div>
@@ -236,10 +268,11 @@ export default function Form({ event, users }: { event: EventForm | null; users:
               name="responsible"
               className="peer block w-full cursor-pointer rounded-md border border-gray-200 bg-white py-2 pl-10 text-sm text-gray-900 outline-2 placeholder:text-gray-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:placeholder:text-gray-400"
               defaultValue={event ? event.responsible : ''}
+              aria-invalid={Boolean(state.errors?.responsible)}
               aria-describedby="responsible-error"
               required
             >
-              <option value="" disabled selected>
+              <option value="" disabled>
                 Välj en användare
               </option>
               {users.map((user) => (
@@ -248,7 +281,8 @@ export default function Form({ event, users }: { event: EventForm | null; users:
                 </option>
               ))}
             </select>
-            <UserCircleIcon className="pointer-events-none absolute left-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-gray-500 peer-focus:text-gray-900 dark:text-gray-400 dark:peer-focus:text-gray-100" />
+            <FieldError id="responsible-error" message={state.errors?.responsible} />
+            <UserCircleIcon className="pointer-events-none absolute left-3 top-5 h-[18px] w-[18px] -translate-y-1/2 text-gray-500 peer-focus:text-gray-900 dark:text-gray-400 dark:peer-focus:text-gray-100" />
           </div>
         </div>
 
@@ -263,12 +297,13 @@ export default function Form({ event, users }: { event: EventForm | null; users:
                 id="type"
                 name="type"
                 className="peer block w-full cursor-pointer rounded-md border border-gray-200 bg-white py-2 pl-10 text-sm text-gray-900 outline-2 placeholder:text-gray-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:placeholder:text-gray-400"
-                {...(event ? { defaultValue: event.type } : {})}
+                defaultValue={event?.type ?? ''}
                 onChange={(e) => setType(parseInt(e.target.value))}
+                aria-invalid={Boolean(state.errors?.type)}
                 aria-describedby="type-error"
                 required
               >
-                <option value="" disabled selected>
+                <option value="" disabled>
                   Välj typ av event
                 </option>
                 {event_types.map((type) => (
@@ -277,7 +312,8 @@ export default function Form({ event, users }: { event: EventForm | null; users:
                   </option>
                 ))}
               </select>
-              <AdjustmentsVerticalIcon className="pointer-events-none absolute left-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-gray-500 peer-focus:text-gray-900 dark:text-gray-400 dark:peer-focus:text-gray-100" />
+              <FieldError id="type-error" message={state.errors?.type} />
+              <AdjustmentsVerticalIcon className="pointer-events-none absolute left-3 top-5 h-[18px] w-[18px] -translate-y-1/2 text-gray-500 peer-focus:text-gray-900 dark:text-gray-400 dark:peer-focus:text-gray-100" />
             </div>
           </div>
         </div>
@@ -298,10 +334,12 @@ export default function Form({ event, users }: { event: EventForm | null; users:
                   defaultValue={event ? event.payment : ''}
                   placeholder="Ange lön i kr/t..."
                   className="peer block w-full rounded-md border border-gray-200 bg-white py-2 pl-10 text-sm text-gray-900 outline-2 placeholder:text-gray-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:placeholder:text-gray-400"
+                  aria-invalid={Boolean(state.errors?.payment)}
                   aria-describedby="payment-error"
                   required
                 />
-                <CurrencyDollarIcon className="pointer-events-none absolute left-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-gray-500 peer-focus:text-gray-900 dark:text-gray-400 dark:peer-focus:text-gray-100" />
+                <FieldError id="payment-error" message={state.errors?.payment} />
+                <CurrencyDollarIcon className="pointer-events-none absolute left-3 top-5 h-[18px] w-[18px] -translate-y-1/2 text-gray-500 peer-focus:text-gray-900 dark:text-gray-400 dark:peer-focus:text-gray-100" />
               </div>
             </div>
           </div>
@@ -320,12 +358,15 @@ export default function Form({ event, users }: { event: EventForm | null; users:
               <input
                 id="date"
                 name="date"
+                aria-invalid={Boolean(state.errors?.date)}
+                aria-describedby="date-error"
                 type="date"
-                {...(event ? { defaultValue: formatDateToLocal(event.date) } : {})}
+                defaultValue={event?.date ? formatDateToLocal(event.date) : ''}
                 className="peer block w-full rounded-md border border-gray-200 bg-white py-2 pl-10 text-sm text-gray-900 outline-2 placeholder:text-gray-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:placeholder:text-gray-400"
                 required
               />
-              <CalendarIcon className="pointer-events-none absolute left-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-gray-500 peer-focus:text-gray-900 dark:text-gray-400 dark:peer-focus:text-gray-100" />
+              <FieldError id="date-error" message={state.errors?.date} />
+              <CalendarIcon className="pointer-events-none absolute left-3 top-5 h-[18px] w-[18px] -translate-y-1/2 text-gray-500 peer-focus:text-gray-900 dark:text-gray-400 dark:peer-focus:text-gray-100" />
             </div>
           </div>
         </div>
@@ -340,14 +381,22 @@ export default function Form({ event, users }: { event: EventForm | null; users:
             <textarea
               id="notes"
               name="notes"
+              aria-invalid={Boolean(state.errors?.notes)}
+              aria-describedby="notes-error"
               defaultValue={event ? event.notes : ''}
               placeholder="Ange eventdetaljer..."
               rows={4}
               className="peer block w-full rounded-md border border-gray-200 bg-white py-2 pl-10 pr-3 text-sm text-gray-900 outline-2 placeholder:text-gray-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:placeholder:text-gray-400"
             />
+            <FieldError id="notes-error" message={state.errors?.notes} />
           </div>
         </div>
-      </div>
+      </fieldset>
+      {!pending && state.message && (
+        <p role="alert" className="mt-4 rounded-md bg-red-100 p-3 text-sm text-red-800">
+          {state.message}
+        </p>
+      )}
       <div className="mt-6 flex justify-end gap-4">
         <Link
           href="/dashboard/admin/events"
@@ -355,8 +404,9 @@ export default function Form({ event, users }: { event: EventForm | null; users:
         >
           Avbryt
         </Link>
-        {event == null && <Button type="submit">Skapa Event</Button>}
-        {event != null && <Button type="submit">Spara ändringar</Button>}
+        <Button type="submit" disabled={pending} className="disabled:opacity-50">
+          {pending ? 'Sparar…' : event ? 'Spara ändringar' : 'Skapa Event'}
+        </Button>
       </div>
     </form>
   );

@@ -11,6 +11,7 @@ import bcrypt from 'bcrypt';
 import { getGCSClient } from './gcs';
 import sharp from 'sharp';
 import { Streck, User } from './definitions';
+import { saveEvent, type EventEditorState } from './event-editor';
 
 const bucketName = process.env.GCS_BUCKET_NAME!;
 const storage = getGCSClient().bucket(bucketName);
@@ -59,23 +60,6 @@ export type UserState = {
   saved?: true;
 };
 
-export type EventState = {
-  errors?: {
-    id?: string[];
-    name?: string[];
-    start_work_time?: string[];
-    start_event_time?: string[];
-    end_event_time?: string[];
-    end_work_time?: string[];
-    locations?: string[];
-    responsible?: string[];
-    type?: string[];
-    sought_workers?: string[];
-    date?: string[];
-    notes?: string[];
-  };
-};
-
 const UserFormSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -93,24 +77,6 @@ const UserFormSchema = z.object({
   nickname: z.string(),
   priority: z.coerce.number(),
   food_pref: z.string(),
-});
-
-const EventFormSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  start_work_time: z.string(),
-  start_event_time: z.string(),
-  end_work_time: z.string(),
-  end_event_time: z.string(),
-  locations: z.string(),
-  responsible: z.string(),
-  sought_workers: z.coerce.number(),
-  type: z.coerce.number(),
-  date: z.string(),
-  notes: z.string(),
-  workers: z.string().array(),
-  reserves: z.string().array(),
-  payment: z.coerce.number(),
 });
 
 const TimeReportSchema = z.object({
@@ -178,62 +144,8 @@ export async function createUser(prevState: UserState, formData: FormData) {
   redirect('/dashboard/admin/users');
 }
 
-const CreateEvent = EventFormSchema.omit({ id: true, workers: true, reserves: true });
-export async function createEvent(prevState: EventState, formData: FormData) {
-  const validatedFields = CreateEvent.safeParse({
-    name: formData.get('name'),
-    date: formData.get('date'),
-    start_work_time: formData.get('start_work_time'),
-    start_event_time: formData.get('start_event_time'),
-    end_work_time: formData.get('end_work_time'),
-    end_event_time: formData.get('end_event_time'),
-    locations: formData.get('locations'),
-    responsible: formData.get('responsible'),
-    type: formData.get('type'),
-    sought_workers: formData.get('sought_workers'),
-    notes: formData.get('notes'),
-    payment: formData.get('payment'),
-  });
-
-  if (!validatedFields.success) {
-    console.error('Errors:', z.flattenError(validatedFields.error).fieldErrors);
-    return {
-      errors: z.flattenError(validatedFields.error).fieldErrors,
-      message: 'Missing Fields. Failed to Create Invoice',
-    };
-  }
-
-  // Prepare Data for insertion into the database
-  const {
-    name,
-    date,
-    start_work_time,
-    start_event_time,
-    end_work_time,
-    end_event_time,
-    locations,
-    responsible,
-    type,
-    sought_workers,
-    notes,
-    payment,
-  } = validatedFields.data;
-  console.log('Create Event, date:', date);
-
-  try {
-    await sql`
-      INSERT INTO events (name, date, start_work_time, start_event_time, end_work_time, end_event_time, locations, type, sought_workers, notes, responsible, payment)
-      VALUES (${name}, ${date}, ${start_work_time}, ${start_event_time}, ${end_work_time}, ${end_event_time}, ${locations}, ${type}, ${sought_workers}, ${notes}, ${responsible}, ${payment})
-    `;
-  } catch (error) {
-    console.error(error);
-    return {
-      message: 'Database failed to create event',
-    };
-  }
-
-  revalidatePath('/dashboard/admin/events');
-  redirect('/dashboard/admin/events');
+export async function createEvent(_: EventEditorState, formData: FormData) {
+  return saveEvent(formData);
 }
 
 export async function createOrUpdateTimeReport(
@@ -626,70 +538,8 @@ export async function updateProfile(id: string, prevState: UserState, formData: 
   return { message: 'Profilen uppdaterades!', saved: true as const };
 }
 
-const UpdateEvent = EventFormSchema.omit({ id: true, workers: true, reserves: true });
-export async function updateEvent(id: string, prevState: EventState, formData: FormData) {
-  const validatedFields = UpdateEvent.safeParse({
-    name: formData.get('name'),
-    date: formData.get('date'),
-    start_work_time: formData.get('start_work_time'),
-    start_event_time: formData.get('start_event_time'),
-    end_work_time: formData.get('end_work_time'),
-    end_event_time: formData.get('end_event_time'),
-    locations: formData.get('locations'),
-    type: formData.get('type'),
-    sought_workers: formData.get('sought_workers'),
-    responsible: formData.get('responsible'),
-    notes: formData.get('notes'),
-    payment: formData.get('payment'),
-  });
-
-  if (!validatedFields.success) {
-    console.error('Errors:', z.flattenError(validatedFields.error).fieldErrors);
-    return {
-      errors: z.flattenError(validatedFields.error).fieldErrors,
-      message: 'Missing Fields. Failed to update event.',
-    };
-  }
-
-  const {
-    name,
-    date,
-    start_work_time,
-    start_event_time,
-    end_work_time,
-    end_event_time,
-    locations,
-    responsible,
-    type,
-    sought_workers,
-    notes,
-    payment,
-  } = validatedFields.data;
-  try {
-    await sql`
-      UPDATE events
-      SET 
-        name = ${name},
-        start_work_time = ${start_work_time},
-        start_event_time = ${start_event_time},
-        end_event_time = ${end_event_time},
-        end_work_time = ${end_work_time},
-        locations = ${locations},
-        responsible = ${responsible},
-        type = ${type},
-        sought_workers = ${sought_workers},
-        date = ${date},
-        notes = ${notes},
-        payment = ${payment}
-      WHERE id = ${id} 
-    `;
-  } catch (error) {
-    console.error('Updating event failed:', error);
-    return { message: 'Database Error: Failed to Update Event' };
-  }
-
-  revalidatePath('/dashboard/admin/events');
-  redirect('/dashboard/admin/events');
+export async function updateEvent(id: string, _: EventEditorState, formData: FormData) {
+  return saveEvent(formData, id);
 }
 
 export async function deleteUser(id: string) {

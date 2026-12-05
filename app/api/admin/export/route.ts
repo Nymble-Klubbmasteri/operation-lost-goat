@@ -1,24 +1,14 @@
 import { auth } from '@/auth';
 import { NextRequest } from 'next/server';
 import { fetchPaidEventsForExport } from '@/app/lib/data';
+import { CalendarDate } from '@/app/lib/calendar-date';
 import { Data, Effect, Schema } from 'effect';
 
-const calendarDate = Schema.String.check(
-  Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/),
-  Schema.makeFilter((value) => {
-    const parsed = new Date(value);
-    return (
-      Number.isFinite(parsed.getTime()) &&
-      parsed.getUTCFullYear() > 0 &&
-      parsed.toISOString().slice(0, 10) === value
-    );
-  }),
-);
-
-const dateRange = Schema.Struct({
-  from: calendarDate,
-  to: calendarDate,
+const DateRange = Schema.Struct({
+  from: CalendarDate,
+  to: CalendarDate,
 }).check(Schema.makeFilter(({ from, to }) => from <= to));
+const decodeDateRange = Schema.decodeUnknownEffect(DateRange);
 
 class PaidEventsReadError extends Data.TaggedError('PaidEventsReadError') {}
 
@@ -32,7 +22,7 @@ function normalizeExportDate(value: string | null) {
 }
 
 const exportPaidEvents = Effect.fn('exportPaidEvents')(function* (query: URLSearchParams) {
-  const { from, to } = yield* Schema.decodeUnknownEffect(dateRange)({
+  const { from, to } = yield* decodeDateRange({
     from: normalizeExportDate(query.get('date_from')),
     to: normalizeExportDate(query.get('date_to')),
   });
