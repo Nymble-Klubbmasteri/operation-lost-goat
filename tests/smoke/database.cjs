@@ -1,6 +1,8 @@
 // The production build uses the real Neon client. Reply only to this fixture's HTTP queries.
 const assert = require('node:assert/strict');
 
+let upcomingEventReads = 0;
+
 const member = {
   id: '00000000-0000-4000-8000-000000000001',
   name: 'Fixture Member',
@@ -27,6 +29,10 @@ function queryRows(query, params) {
   if (/users.balance/i.test(query)) return [{ balance: member.balance }];
   if (/average_streck_per_day/i.test(query)) return [{ average_streck_per_day: '0' }];
   if (/SUM\(num_streck\)/i.test(query)) return [{ streck_count: '0' }];
+  if (/FROM events WHERE \(type = 1 OR type = 2\)/i.test(query)) {
+    if (upcomingEventReads++ === 0) throw new Error('Temporary event fixture outage');
+    return [{ name: 'Fixture Public Event', date: '2099-01-02' }];
+  }
   if (/FROM\s+events|JOIN\s+streck/i.test(query)) return [];
   if (/UPDATE users SET name/i.test(query)) {
     assert.equal(params.at(-1), member.id);

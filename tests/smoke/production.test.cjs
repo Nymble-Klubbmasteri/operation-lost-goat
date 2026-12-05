@@ -3,13 +3,17 @@ const { spawn, spawnSync } = require('node:child_process');
 const { join } = require('node:path');
 const { test } = require('node:test');
 
+const buildEnv = {
+  PATH: process.env.PATH,
+  NEXT_FONT_GOOGLE_MOCKED_RESPONSES: join(__dirname, 'fonts.cjs'),
+  NEXT_TELEMETRY_DISABLED: '1',
+};
+
 const root = join(__dirname, '../..');
 const next = require.resolve('next/dist/bin/next');
 const env = {
-  PATH: process.env.PATH,
+  ...buildEnv,
   NODE_OPTIONS: `--require="${join(__dirname, 'database.cjs')}"`,
-  NEXT_FONT_GOOGLE_MOCKED_RESPONSES: join(__dirname, 'fonts.cjs'),
-  NEXT_TELEMETRY_DISABLED: '1',
   POSTGRES_URL:
     'postgresql://fixture:fixture@nkm-fixture-pooler.example.test/fixture?sslmode=require',
   AUTH_SECRET: 'fictional-smoke-test-secret-for-sessions-only',
@@ -75,7 +79,7 @@ test(
   async (t) => {
     const build = spawnSync(process.execPath, [next, 'build'], {
       cwd: root,
-      env,
+      env: buildEnv,
       encoding: 'utf8',
       timeout: 90_000,
     });
@@ -102,6 +106,16 @@ test(
       }
       return response;
     }
+
+    const homeDuringOutage = await request('/');
+    assert.equal(homeDuringOutage.status, 200);
+    const homeDuringOutageHtml = await homeDuringOutage.text();
+    assert.match(homeDuringOutageHtml, /Logga in/);
+    assert.doesNotMatch(homeDuringOutageHtml, /Fixture Public Event/);
+
+    const homeAfterRecovery = await request('/');
+    assert.equal(homeAfterRecovery.status, 200);
+    assert.match(await homeAfterRecovery.text(), /Fixture Public Event/);
 
     const anonymous = await request('/dashboard');
     assert.equal(anonymous.status, 307);

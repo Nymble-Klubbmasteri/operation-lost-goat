@@ -117,9 +117,11 @@ test('server stores converted PNG data with PNG metadata even for a cropped JPEG
   const context = vm.createContext({
     Buffer,
     bucketName: 'fixture',
-    storage: {
-      file: (name) => ({ save: async (bytes, options) => saves.push({ name, bytes, options }) }),
-    },
+    getGCSClient: () => ({
+      bucket: () => ({
+        file: (name) => ({ save: async (bytes, options) => saves.push({ name, bytes, options }) }),
+      }),
+    }),
     sharp: () => ({ png: () => ({ toBuffer: async () => png }) }),
   });
   vm.runInContext(ts.transpileModule(upload.getText(parsed), {}).outputText, context);

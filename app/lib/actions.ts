@@ -13,11 +13,10 @@ import sharp from 'sharp';
 import { Streck, User } from './definitions';
 
 const bucketName = process.env.GCS_BUCKET_NAME!;
-const storage = getGCSClient().bucket(bucketName);
 
 async function uploadToGCS(file: File, filename: string): Promise<string> {
   const buffer = Buffer.from(await file.arrayBuffer());
-  const fileRef = storage.file(filename);
+  const fileRef = getGCSClient().bucket(bucketName).file(filename);
 
   const pngBuffer = await sharp(buffer).png().toBuffer();
 
