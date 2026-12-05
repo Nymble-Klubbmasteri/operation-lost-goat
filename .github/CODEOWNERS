@@ -11,8 +11,7 @@
 /app/ui/admin/ @Karamellkungen @azraneth
 /app/dashboard/events/ @Karamellkungen @azraneth
 /package.json @Karamellkungen @azraneth
-/pnpm-lock.yaml @Karamellkungen @azraneth
-/pnpm-workspace.yaml @Karamellkungen @azraneth
+/package-lock.json @Karamellkungen @azraneth
 /next.config.* @Karamellkungen @azraneth
 /tsconfig.json @Karamellkungen @azraneth
 /types/ @Karamellkungen @azraneth
