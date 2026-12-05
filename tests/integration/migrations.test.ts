@@ -17,13 +17,14 @@ const dbmate = migrationRunner(schema);
 before(async () => {
   await assert.rejects(dbmate('db:status', '--exit-code'), {
     code: 1,
-    stdout: /\[ \].*001_session_version\.sql[\s\S]*\[ \].*002_admin_boolean\.sql/,
+    stdout: /\[ \].*001_auth_permissions\.sql/,
   });
   const runs = await Promise.all([dbmate('db:migrate'), dbmate('db:migrate')]);
-  for (const migration of ['001_session_version.sql', '002_admin_boolean.sql']) {
-    assert.equal(runs.filter(({ stdout }) => stdout.includes(`Applying: ${migration}`)).length, 1);
-  }
-  assert.equal(await psql('SELECT version FROM schema_migrations ORDER BY version'), '001\n002');
+  assert.equal(
+    runs.filter(({ stdout }) => stdout.includes('Applying: 001_auth_permissions.sql')).length,
+    1,
+  );
+  assert.equal(await psql('SELECT version FROM schema_migrations'), '001');
   await dbmate('db:status', '--exit-code');
 });
 
@@ -64,4 +65,35 @@ test('changing a password and admin flag together keeps both triggers effective'
     `),
     'No|f|1',
   );
+});
+
+const interrupted = postgresFixture(`
+  CREATE TABLE users (id integer PRIMARY KEY, password text NOT NULL, admin varchar(255));
+  INSERT INTO users VALUES (1, 'fixture-hash', 'Yes');
+  CREATE FUNCTION sync_users_admin_flag() RETURNS integer LANGUAGE sql AS 'SELECT 1';
+`);
+
+test('a late migration failure rolls back both auth columns and leaves version 001 pending', async () => {
+  const migrate = migrationRunner(interrupted.schema);
+  await assert.rejects(migrate('db:migrate'), {
+    stderr: /sync_users_admin_flag.*already exists/,
+  });
+  assert.equal(
+    await interrupted.psql(`
+      SELECT count(*) FROM information_schema.columns
+      WHERE table_schema = current_schema() AND table_name = 'users'
+        AND column_name IN ('is_admin', 'session_version')
+    `),
+    '0',
+  );
+  assert.equal(await interrupted.psql('SELECT admin FROM users'), 'Yes');
+  await assert.rejects(migrate('db:status', '--exit-code'), {
+    code: 1,
+    stdout: /\[ \].*001_auth_permissions\.sql/,
+  });
+
+  await interrupted.psql('DROP FUNCTION sync_users_admin_flag()');
+  await migrate('db:migrate');
+  await migrate('db:status', '--exit-code');
+  assert.equal(await interrupted.psql('SELECT is_admin, session_version FROM users'), 't|0');
 });
