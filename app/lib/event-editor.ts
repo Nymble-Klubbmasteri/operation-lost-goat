@@ -69,7 +69,7 @@ function writeEvent(event: EventInput, { userId, version }: EditorSession, id?: 
         ${event.start_event_time}, ${event.end_event_time}, ${event.locations}, ${event.responsible}::uuid,
         ${event.type}::integer, ${event.sought_workers}::integer, ${payment}::integer, ${event.notes}
       WHERE EXISTS (
-        SELECT 1 FROM users WHERE id = ${userId} AND admin = 'Yes' AND session_version = ${version}
+        SELECT 1 FROM users WHERE id = ${userId} AND is_admin AND session_version = ${version}
       )
       RETURNING id
     `;
@@ -83,7 +83,7 @@ function writeEvent(event: EventInput, { userId, version }: EditorSession, id?: 
       responsible = ${event.responsible}, type = ${event.type}, sought_workers = ${event.sought_workers},
       payment = ${payment}, notes = ${event.notes}
     WHERE id = ${id} AND EXISTS (
-      SELECT 1 FROM users WHERE id = ${userId} AND admin = 'Yes' AND session_version = ${version}
+      SELECT 1 FROM users WHERE id = ${userId} AND is_admin AND session_version = ${version}
     )
     RETURNING id
   `;

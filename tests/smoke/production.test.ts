@@ -180,6 +180,24 @@ test(
     assert.deepEqual(await exported.json(), []);
     const createUserPage = await request('/dashboard/admin/users/create');
     const staleCreateUserForm = actionForm(await createUserPage.text(), 'name="isAdmin"');
+    for (const [field, value] of Object.entries({
+      name: 'New Admin',
+      email: 'new-admin@example.test',
+      password: 'fictional-password',
+      balance: '0',
+      role: 'Qnekt',
+      isAdmin: 'true',
+      title: '',
+      nickname: '',
+    })) {
+      staleCreateUserForm.set(field, value);
+    }
+    const newAdmin = await request('/dashboard/admin/users/create', staleCreateUserForm);
+    assert.equal(newAdmin.status, 303);
+    assert.equal(
+      new URL(newAdmin.headers.get('location') ?? '', server.origin).pathname,
+      '/dashboard/admin/users',
+    );
 
     setPermissions({ role: 'Qnekt', isAdmin: false });
     const revoked = await request('/api/session/permissions');

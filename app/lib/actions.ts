@@ -137,12 +137,11 @@ export async function createUser(prevState: UserState, formData: FormData) {
   var { name, email, balance, password, role, isAdmin, title, nickname } = validatedFields.data;
   email = email.toLocaleLowerCase();
   const hashedPassword = await bcrypt.hash(password, 10);
-  const admin = isAdmin ? 'Yes' : 'No';
 
   try {
     await sql`
-      INSERT INTO users (name, email, password, balance, role, admin, title, nickname, priority)
-      VALUES (${name}, ${email}, ${hashedPassword}, ${balance}, ${role}, ${admin}, ${title}, ${nickname}, 10)
+      INSERT INTO users (name, email, password, balance, role, is_admin, title, nickname, priority)
+      VALUES (${name}, ${email}, ${hashedPassword}, ${balance}, ${role}, ${isAdmin}, ${title}, ${nickname}, 10)
     `;
   } catch (error) {
     console.error(error);
@@ -352,7 +351,6 @@ export async function updateUser(id: string, prevState: UserState, formData: For
   var { name, email, balance, password, role, isAdmin, nickname, title, priority, food_pref } =
     validatedFields.data;
   email = email.toLowerCase();
-  const admin = isAdmin ? 'Yes' : 'No';
   if (priority) {
   } else {
     priority = 10;
@@ -432,7 +430,7 @@ export async function updateUser(id: string, prevState: UserState, formData: For
     try {
       await sql`
         UPDATE users
-        SET name = ${name}, email = ${email}, balance = ${balance}, password = ${hashedPassword}, role = ${role}, admin = ${admin}, nickname = ${nickname}, title = ${title}, priority = ${priority}, food_pref = ${food_pref}
+        SET name = ${name}, email = ${email}, balance = ${balance}, password = ${hashedPassword}, role = ${role}, is_admin = ${isAdmin}, nickname = ${nickname}, title = ${title}, priority = ${priority}, food_pref = ${food_pref}
         WHERE id = ${id} 
       `;
     } catch (error) {
@@ -443,7 +441,7 @@ export async function updateUser(id: string, prevState: UserState, formData: For
     try {
       await sql`
         UPDATE users
-        SET name = ${name}, email = ${email}, balance = ${balance}, role = ${role}, admin = ${admin}, nickname = ${nickname}, title = ${title}, priority = ${priority}, food_pref = ${food_pref}
+        SET name = ${name}, email = ${email}, balance = ${balance}, role = ${role}, is_admin = ${isAdmin}, nickname = ${nickname}, title = ${title}, priority = ${priority}, food_pref = ${food_pref}
         WHERE id = ${id}
       `;
     } catch (error) {

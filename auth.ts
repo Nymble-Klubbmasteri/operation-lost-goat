@@ -80,7 +80,7 @@ export const auth = cache(async () => {
   const { id } = session.user;
 
   const { rows } = await sql<{ role: string | null; isAdmin: boolean }>`
-    SELECT role, COALESCE(admin = 'Yes', false) AS "isAdmin"
+    SELECT role, is_admin AS "isAdmin"
     FROM users WHERE id = ${id} AND session_version = ${session.sessionVersion ?? 0}
   `;
   const permissions = rows[0];

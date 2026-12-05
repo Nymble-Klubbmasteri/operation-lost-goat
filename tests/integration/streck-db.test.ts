@@ -1,50 +1,20 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { before, test } from 'node:test';
-import { promisify } from 'node:util';
 import { loadStreckAction } from '../streck-action.ts';
-import { postgresFixture, sqlLiteral } from './postgres.ts';
+import { migrationRunner, postgresFixture, sqlLiteral } from './postgres.ts';
 
 const userId = randomUUID();
 let sessionVersion = 0;
 const { schema, psql, execute } = postgresFixture(`
-  CREATE TABLE users (id uuid PRIMARY KEY, balance integer NOT NULL, role varchar(255), password text NOT NULL);
+  CREATE TABLE users (id uuid PRIMARY KEY, balance integer NOT NULL, role varchar(255), password text NOT NULL, admin varchar(255));
   CREATE TABLE settings (key text PRIMARY KEY, value text);
   CREATE TABLE streck (id uuid PRIMARY KEY, user_id uuid NOT NULL REFERENCES users, amount integer NOT NULL, num_streck integer NOT NULL);
-  INSERT INTO users VALUES ('${userId}', 0, 'Marskalk', 'first-fixture-hash');
+  INSERT INTO users (id, balance, role, password) VALUES ('${userId}', 0, 'Marskalk', 'first-fixture-hash');
 `);
 
-const fixtureUrl = process.env.POSTGRES_TEST_DATABASE_URL;
-assert.ok(
-  fixtureUrl,
-  'Set POSTGRES_TEST_DATABASE_URL to the disposable container’s published port',
-);
-const migrationUrl = new URL(fixtureUrl);
-assert.ok(
-  ['localhost', '127.0.0.1', '[::1]'].includes(migrationUrl.hostname),
-  'Use a loopback connection for the PostgreSQL fixture',
-);
-migrationUrl.searchParams.set('search_path', schema);
-
-const runCommand = promisify(execFile);
-function dbmate(script: 'db:status' | 'db:migrate', ...args: string[]) {
-  return runCommand('npm', ['run', script, '--', ...args], {
-    env: { ...process.env, MIGRATION_DATABASE_URL: migrationUrl.href },
-    timeout: 20_000,
-  });
-}
-
-before(async () => {
-  await assert.rejects(dbmate('db:status', '--exit-code'), {
-    code: 1,
-    stdout: /\[ \].*001_session_version\.sql/,
-  });
-  const runs = await Promise.all([dbmate('db:migrate'), dbmate('db:migrate')]);
-  assert.equal(runs.filter(({ stdout }) => stdout.includes('Applying:')).length, 1);
-  assert.equal(await psql('SELECT version FROM schema_migrations'), '001');
-  await dbmate('db:status', '--exit-code');
-});
+const dbmate = migrationRunner(schema);
+before(() => dbmate('db:migrate'));
 
 const buy = loadStreckAction(
   async () => ({ user: { id: userId }, sessionVersion }),

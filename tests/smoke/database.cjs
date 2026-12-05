@@ -24,11 +24,17 @@ let timeReport;
 
 function queryRows(query, params) {
   if (/FROM users\s+WHERE email/i.test(query)) return params[0] === member.email ? [member] : [];
-  if (/^SELECT role, COALESCE\(admin = 'Yes'/i.test(query)) {
+  if (/^SELECT role, is_admin AS "isAdmin"/i.test(query)) {
     const permissions = JSON.parse(readFileSync(process.env.SMOKE_PERMISSIONS_PATH, 'utf8'));
     return params[0] === member.id && Number(params[1]) === member.session_version
       ? [permissions]
       : [];
+  }
+  if (/^INSERT INTO users /i.test(query)) {
+    assert.match(query, /, is_admin,/);
+    assert.equal(params[1], 'new-admin@example.test');
+    assert.equal(params[5], 'true');
+    return [];
   }
   if (/^SELECT events.id,.*FROM events WHERE events.id/i.test(query)) {
     const event = JSON.parse(readFileSync(process.env.SMOKE_EVENT_PATH, 'utf8'));

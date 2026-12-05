@@ -33,12 +33,18 @@ dbmate records applied versions in the target database’s `schema_migrations`
 table. Add a new file for each later schema change. Seed the base tables before
 migrating a fresh development database.
 
-Apply migration `001` before merging the auth release, because merging deploys
-the application. The current release can keep serving traffic while the additive
-migration runs. If a table lock blocks the change for five seconds, dbmate rolls
-back the migration and it can be retried.
+Apply migrations `001` and `002` before merging the auth release, because merging
+deploys the application. The current release can keep serving traffic while the
+migrations run. If a table lock blocks a change for five seconds, dbmate rolls
+back that migration and it can be retried.
 
-Keep the migration applied during an application rollback. For an emergency
+Migration `002` grants admin only for existing `'Yes'` values. It syncs the
+legacy text column with the new boolean during the transition. A later migration
+can remove the legacy column and set the boolean column default to `false` once
+all writers use the new field. Until then, the trigger supplies `false` when
+neither input grants admin.
+
+Keep both migrations applied during an application rollback. For an emergency
 rollback to code that predates session version checks, redeploy that code with a
 fresh `AUTH_SECRET` before switching production traffic to it. This signs
 everyone out and keeps revoked cookies from being accepted by the older code.

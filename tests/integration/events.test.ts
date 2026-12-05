@@ -105,7 +105,7 @@ function eventForm(overrides: Record<string, string> = {}) {
 }
 
 const { psql, execute, query } = postgresFixture(`
-    CREATE TABLE users (id uuid PRIMARY KEY, admin varchar(255), session_version integer NOT NULL DEFAULT 0);
+    CREATE TABLE users (id uuid PRIMARY KEY, is_admin boolean NOT NULL, session_version integer NOT NULL DEFAULT 0);
     CREATE TABLE events (
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
       name varchar(255) NOT NULL, date date,
@@ -114,12 +114,12 @@ const { psql, execute, query } = postgresFixture(`
       responsible uuid REFERENCES users, type integer, sought_workers integer,
       payment integer NOT NULL, notes text, workers uuid[], reserves uuid[]
     );
-    INSERT INTO users (id, admin) VALUES ('${adminId}', 'Yes'), ('${memberId}', 'No');
+    INSERT INTO users (id, is_admin) VALUES ('${adminId}', true), ('${memberId}', false);
 `);
 
 beforeEach(async () => {
   await psql(
-    `TRUNCATE events; UPDATE users SET admin = 'Yes', session_version = 0 WHERE id = '${adminId}';`,
+    `TRUNCATE events; UPDATE users SET is_admin = true, session_version = 0 WHERE id = '${adminId}';`,
   );
   session = { user: { id: adminId, isAdmin: true }, sessionVersion: 0 };
   writes = 0;
@@ -181,7 +181,7 @@ test('active database permissions control create and edit even with an old admin
   session = { user: { id: adminId, isAdmin: true }, sessionVersion: 0 };
   await assert.rejects(createEvent({}, eventForm()), /redirect:\/dashboard\/admin\/events/);
   const id = await psql('SELECT id FROM events;');
-  await psql(`UPDATE users SET admin = 'No' WHERE id = '${adminId}';`);
+  await psql(`UPDATE users SET is_admin = false WHERE id = '${adminId}';`);
 
   for (const result of [
     await createEvent({}, eventForm()),

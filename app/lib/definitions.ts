@@ -11,7 +11,6 @@ export type User = {
   image_chaotic_url: string;
   balance: string;
   role: string;
-  admin: string;
   nickname: string;
   priority: number;
   food_pref: string;
