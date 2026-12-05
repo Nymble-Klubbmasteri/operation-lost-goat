@@ -49,6 +49,10 @@ jobs:
         run: npm test
       - name: Smoke test production build
         run: npm run test:smoke
+      - name: Verify catalogue reads in PostgreSQL
+        run: node --test tests/integration/item-catalogue.test.cjs
+        env:
+          CATALOGUE_TEST_CONTAINER: ${{ job.services.postgres.id }}
       - name: Verify Strecka transactions in PostgreSQL
         run: npm run test:streck-db
         env:

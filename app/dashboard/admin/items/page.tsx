@@ -1,11 +1,10 @@
-import Pagination from '@/app/ui/pagination';
 import Search from '@/app/ui/search';
 import FormTable from '@/app/ui/admin/items/form-table';
+import CatalogueResults from '@/app/ui/items/catalogue-results';
 import { CreateForm } from '@/app/ui/admin/items/form';
 import { lusitana } from '@/app/ui/fonts';
-import { EventsTableSkeleton } from '@/app/ui/skeletons';
+import { ItemsTableSkeleton } from '@/app/ui/skeletons';
 import { Suspense } from 'react';
-import { fetchItemsPages } from '@/app/lib/data';
 import { Metadata } from 'next';
 import { auth } from '@/auth';
 import Breadcrumbs from '@/app/ui/breadcrumbs';
@@ -14,18 +13,7 @@ export const metadata: Metadata = {
   title: 'Administrera Sortiment',
 };
 
-export default async function Page({
-  searchParams,
-}: {
-  searchParams?: Promise<{
-    query?: string;
-    page?: string;
-  }>;
-}) {
-  const sp = await searchParams;
-  const query = sp?.query || '';
-  const currentPage = Number(sp?.page) || 1;
-
+export default async function Page({ searchParams }: PageProps<'/dashboard/admin/items'>) {
   const session = await auth();
   if (!session?.user.role) {
     return (
@@ -36,7 +24,7 @@ export default async function Page({
     return <h1 className={`${lusitana.className} mb-4 text-xl md:text-2xl`}>Du är inte admin!</h1>;
   }
 
-  const totalPages = await fetchItemsPages(query);
+  const search = await searchParams;
 
   return (
     <main>
@@ -51,12 +39,13 @@ export default async function Page({
       <div className="mt-1 flex items-center justify-between gap-2 md:mt-4">
         <CreateForm />
       </div>
-      <Suspense key={query + currentPage} fallback={<EventsTableSkeleton />}>
-        <FormTable query={query} currentPage={currentPage} />
+      <Suspense key={JSON.stringify([search.query, search.page])} fallback={<ItemsTableSkeleton />}>
+        <CatalogueResults
+          path="/dashboard/admin/items"
+          searchParams={search}
+          renderItems={(items) => <FormTable items={items} />}
+        />
       </Suspense>
-      <div className="mt-5 flex w-full justify-center">
-        <Pagination totalPages={totalPages} />
-      </div>
     </main>
   );
 }
