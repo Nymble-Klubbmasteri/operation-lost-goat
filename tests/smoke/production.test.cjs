@@ -3,13 +3,14 @@ const { spawn, spawnSync } = require('node:child_process');
 const { join } = require('node:path');
 const { test } = require('node:test');
 
-const root = join(__dirname, '../..');
-const next = require.resolve('next/dist/bin/next');
 const buildEnv = {
   PATH: process.env.PATH,
   NEXT_FONT_GOOGLE_MOCKED_RESPONSES: join(__dirname, 'fonts.cjs'),
   NEXT_TELEMETRY_DISABLED: '1',
 };
+
+const root = join(__dirname, '../..');
+const next = require.resolve('next/dist/bin/next');
 const env = {
   ...buildEnv,
   NODE_OPTIONS: `--require="${join(__dirname, 'database.cjs')}"`,

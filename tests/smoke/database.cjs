@@ -1,6 +1,8 @@
 // The production build uses the real Neon client. Reply only to this fixture's HTTP queries.
 const assert = require('node:assert/strict');
 
+let upcomingEventReads = 0;
+
 const member = {
   id: '00000000-0000-4000-8000-000000000001',
   name: 'Fixture Member',
@@ -19,7 +21,6 @@ const member = {
   priority: '10',
   food_pref: '',
 };
-let upcomingEventReads = 0;
 
 function queryRows(query, params) {
   if (/FROM users WHERE email/i.test(query)) return params[0] === member.email ? [member] : [];
