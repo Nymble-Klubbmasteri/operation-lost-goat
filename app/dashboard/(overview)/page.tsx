@@ -4,9 +4,7 @@ import { Suspense } from 'react';
 import { Metadata } from 'next';
 import { auth } from '@/auth';
 import SaldoBox from '@/app/ui/dashboard/saldo';
-import TopList from '@/app/ui/dashboard/top-list';
-import TopListByYear from '@/app/ui/dashboard/top-list-year';
-import TopListByDate from '@/app/ui/dashboard/top-list-date';
+import Leaderboards from '@/app/ui/dashboard/leaderboards';
 import Skold_Kod from '@/app/ui/dashboard/skold_kod';
 import Flipper_kod from '@/app/ui/dashboard/flipper_kod';
 
@@ -49,16 +47,9 @@ export default async function Page() {
           </div>
         </div>
 
-        {/* Right column with TopList (table) */}
         <div className="min-w-0 space-y-6">
-          <Suspense fallback={<div>Laddar Top List...</div>}>
-            <TopList />
-          </Suspense>
-          <Suspense fallback={<div>Laddar Top List by year...</div>}>
-            <TopListByYear />
-          </Suspense>
-          <Suspense fallback={<div>Laddar Top List last 24 hours...</div>}>
-            <TopListByDate />
+          <Suspense fallback={<div>Laddar topplistor...</div>}>
+            <Leaderboards />
           </Suspense>
         </div>
       </div>

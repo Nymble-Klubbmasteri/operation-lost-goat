@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import vm from 'node:vm';
+import * as effect from 'effect';
 import * as jsxRuntime from 'react/jsx-runtime';
 import ts from 'typescript';
 
@@ -90,58 +91,29 @@ function deferredReads(values: Record<string, unknown>) {
   return { data, calls, release: () => release.forEach((resolve) => resolve()) };
 }
 
-const dashboardReads: [
-  file: string,
-  values: Record<string, unknown>,
-  props: Record<string, string>,
-][] = [
-  [
-    'saldo',
-    {
-      fetchBalanceByID: { balance: 100 },
-      getNumStreckUser: { streck_count: 7 },
-      getSwishNumber: { value: '0700000000' },
-    },
-    { id: 'member', role: 'Marskalk' },
-  ],
-  [
-    'top-list',
-    {
-      getTopList: [],
-      countAllStreck: { streck_count: 0 },
-      averageStreckPerDay: { average_streck_per_day: 0 },
-    },
-    {},
-  ],
-  ['top-list-year', { getTopListByYear: [], countAllStreck: { streck_count: 0 } }, {}],
-];
-for (const [file, values, props] of dashboardReads) {
-  test(`${file} starts independent reads before waiting for any result`, async () => {
-    const h = deferredReads(values);
-    const component = load<{ default: (props: Record<string, unknown>) => Promise<unknown> }>(
-      readFileSync(`app/ui/dashboard/${file}.tsx`, 'utf8'),
-      {
-        '@/app/lib/data': h.data,
-      },
-    ).default;
-    const rendering = component(props);
-    assert.deepEqual(
-      h.calls.map(({ name }) => name),
-      Object.keys(values),
-    );
-    if (file === 'saldo') {
-      assert.deepEqual(
-        h.calls.map(({ args }) => args),
-        [['member'], ['member'], []],
-      );
-    }
-    if (file === 'top-list-year') {
-      assert.equal(h.calls[1].args[0], new Date().getFullYear());
-    }
-    h.release();
-    assert.ok(await rendering);
-  });
-}
+test('the balance card starts independent reads before waiting for any result', async () => {
+  const values = {
+    fetchBalanceByID: { balance: 100 },
+    getNumStreckUser: { streck_count: 7 },
+    getSwishNumber: { value: '0700000000' },
+  };
+  const h = deferredReads(values);
+  const component = load<{ default: (props: Record<string, unknown>) => Promise<unknown> }>(
+    readFileSync('app/ui/dashboard/saldo.tsx', 'utf8'),
+    { '@/app/lib/data': h.data },
+  ).default;
+  const rendering = component({ id: 'member', role: 'Marskalk' });
+  assert.deepEqual(
+    h.calls.map(({ name }) => name),
+    Object.keys(values),
+  );
+  assert.deepEqual(
+    h.calls.map(({ args }) => args),
+    [['member'], ['member'], []],
+  );
+  h.release();
+  assert.ok(await rendering);
+});
 
 test('roles without a balance panel do not trigger unused account queries', async () => {
   const h = deferredReads({ fetchBalanceByID: {}, getNumStreckUser: {}, getSwishNumber: {} });
@@ -155,6 +127,24 @@ test('roles without a balance panel do not trigger unused account queries', asyn
     assert.ok(await component({ id: 'member', role }));
   }
   assert.equal(h.calls.length, 0);
+});
+
+test('a leaderboard read failure renders a message within the leaderboard panel', async () => {
+  const { default: Leaderboards } = load<typeof import('../app/ui/dashboard/leaderboards')>(
+    readFileSync('app/ui/dashboard/leaderboards.tsx', 'utf8'),
+    {
+      effect,
+      '@/app/lib/leaderboards': {
+        loadLeaderboards: () => effect.Effect.fail(new Error('Fixture database unavailable')),
+      },
+    },
+  );
+  const panel = await Leaderboards();
+  assert.equal(panel.type, 'p');
+  assert.equal(
+    panel.props.children,
+    'Topplistorna kunde inte laddas. Ladda om sidan för att försöka igen.',
+  );
 });
 
 test('event worker, reserve and picklist reads start together', async () => {

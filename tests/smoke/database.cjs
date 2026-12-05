@@ -45,11 +45,31 @@ function queryRows(query, params) {
   throw new Error(`Unexpected SQL in smoke test: ${query}`);
 }
 
+function leaderboardResponse() {
+  const entries = JSON.stringify([
+    { id: member.id, nickname: 'Fixture Leader', role: member.role, streckCount: '7' },
+  ]);
+  return Response.json({
+    command: 'SELECT',
+    rowCount: 1,
+    fields: [
+      { name: 'allTime', dataTypeID: 3802 },
+      { name: 'thisYear', dataTypeID: 3802 },
+      { name: 'recent', dataTypeID: 3802 },
+      { name: 'allTimeTotal', dataTypeID: 25 },
+      { name: 'yearTotal', dataTypeID: 25 },
+      { name: 'averagePerDay', dataTypeID: 701 },
+    ],
+    rows: [[entries, entries, entries, '7', '7', '0.02']],
+  });
+}
+
 const fetch = globalThis.fetch;
 globalThis.fetch = async (input, init) => {
   const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
   if (url.hostname !== 'api.example.test') return fetch(input, init);
   assert.equal(new Headers(init.headers).get('neon-connection-string'), process.env.POSTGRES_URL);
+  if (/WITH counts_by_user AS/i.test(init.body)) return leaderboardResponse();
   const { query, params } = JSON.parse(init.body);
   const rows = queryRows(query.replace(/\s+/g, ' '), params);
   const columns = Object.keys(rows[0] ?? {});
