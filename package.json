@@ -47,12 +47,12 @@
     "oxfmt": "0.81.0",
     "oxlint": "1.96.0"
   },
-  "engines": {
-    "node": "24.x"
-  },
   "overrides": {
     "sucrase": {
       "glob": "^15.0.0"
     }
+  },
+  "engines": {
+    "node": "24.x"
   }
 }
