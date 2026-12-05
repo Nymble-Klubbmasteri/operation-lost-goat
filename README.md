@@ -4,12 +4,13 @@ To visit the live version: [nkm.thskth.se](nkm.thskth.se)
 
 ## Getting Started
 
-Use Node.js 24 and the pnpm version pinned in `package.json`. With Corepack:
+First, run the development server:
 
 ```bash
-corepack enable pnpm
-pnpm install --frozen-lockfile
-pnpm dev
+# För att köra lokalt
+npm run dev
+# För att testa ifall det kommer funka i prod:
+npm run build
 ```
 
 Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
@@ -18,18 +19,20 @@ This project uses [`next/font`](https://nextjs.org/docs/basic-features/font-opti
 
 ## Code quality
 
-| Command             | Purpose                                                                    |
-| ------------------- | -------------------------------------------------------------------------- |
-| `pnpm lint`         | Run Oxlint; warnings fail the check.                                       |
-| `pnpm lint:fix`     | Apply safe lint fixes.                                                     |
-| `pnpm format`       | Format supported files with Oxfmt, including Tailwind class sorting.       |
-| `pnpm format:check` | Check formatting without changing files.                                   |
-| `pnpm typecheck`    | Run TypeScript checks without requiring a build or production credentials. |
-| `pnpm test`         | Run the regression tests with mocked saves and database calls.             |
-| `pnpm check`        | Run lint, formatting, type checks and tests.                               |
+Use Node.js 24 and install the locked dependencies with `npm ci`.
 
-GitHub Actions runs these checks, a production smoke test and PostgreSQL purchase tests for pull requests and pushes to `main`.
-`pnpm build` runs Oxlint and the formatting check before building Next.js.
+| Command                | Purpose                                                                    |
+| ---------------------- | -------------------------------------------------------------------------- |
+| `npm run lint`         | Run Oxlint; warnings fail the check.                                       |
+| `npm run lint:fix`     | Apply safe lint fixes.                                                     |
+| `npm run format`       | Format supported files with Oxfmt, including Tailwind class sorting.       |
+| `npm run format:check` | Check formatting without changing files.                                   |
+| `npm run typecheck`    | Run TypeScript checks without requiring a build or production credentials. |
+| `npm test`             | Run the regression tests with mocked saves and database calls.             |
+| `npm run check`        | Run lint, formatting, type checks and tests.                               |
+
+GitHub Actions runs `npm run check` for pull requests and pushes to `main`.
+`npm run build` runs Oxlint and the formatting check before building Next.js.
 A full build still requires the application environment variables.
 
 VS Code recommends the official Oxc extension and uses it for format-on-save.
