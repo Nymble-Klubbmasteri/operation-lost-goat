@@ -91,42 +91,14 @@ function deferredReads(values: Record<string, unknown>) {
   return { data, calls, release: () => release.forEach((resolve) => resolve()) };
 }
 
-test('the balance card starts independent reads before waiting for any result', async () => {
-  const values = {
-    fetchBalanceByID: { balance: 100 },
-    getNumStreckUser: { streck_count: 7 },
-    getSwishNumber: { value: '0700000000' },
-  };
-  const h = deferredReads(values);
-  const component = load<{ default: (props: Record<string, unknown>) => Promise<unknown> }>(
-    readFileSync('app/ui/dashboard/saldo.tsx', 'utf8'),
-    { '@/app/lib/data': h.data },
-  ).default;
-  const rendering = component({ id: 'member', role: 'Marskalk' });
-  assert.deepEqual(
-    h.calls.map(({ name }) => name),
-    Object.keys(values),
+test('inactive and excluded accounts skip the Strecka account read', async () => {
+  const { default: StreckaAccount } = load<typeof import('../app/ui/dashboard/strecka-account')>(
+    readFileSync('app/ui/dashboard/strecka-account.tsx', 'utf8'),
+    { effect, './saldo': {}, '@/app/lib/strecka-account': { loadStreckaAccount: assert.fail } },
   );
-  assert.deepEqual(
-    h.calls.map(({ args }) => args),
-    [['member'], ['member'], []],
-  );
-  h.release();
-  assert.ok(await rendering);
-});
-
-test('roles without a balance panel do not trigger unused account queries', async () => {
-  const h = deferredReads({ fetchBalanceByID: {}, getNumStreckUser: {}, getSwishNumber: {} });
-  const component = load<{ default: (props: Record<string, unknown>) => Promise<unknown> }>(
-    readFileSync('app/ui/dashboard/saldo.tsx', 'utf8'),
-    {
-      '@/app/lib/data': h.data,
-    },
-  ).default;
-  for (const role of ['Killing', 'Inaktiv', 'Utesluten']) {
-    assert.ok(await component({ id: 'member', role }));
+  for (const role of ['Inaktiv', 'Utesluten']) {
+    assert.equal(await StreckaAccount({ id: 'member', role }), null);
   }
-  assert.equal(h.calls.length, 0);
 });
 
 test('a leaderboard read failure renders a message within the leaderboard panel', async () => {

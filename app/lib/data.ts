@@ -467,23 +467,6 @@ export async function fetchFilteredEventsAdmin(
   }
 }
 
-export async function fetchBalanceByID(id: string) {
-  noStore();
-  try {
-    const balance = await sql`
-      SELECT users.balance
-      FROM users
-      WHERE
-        users.id = ${id}
-    `;
-
-    return balance.rows[0];
-  } catch (error) {
-    console.error('Database error:', error);
-    throw new Error('Failed to fetch balance');
-  }
-}
-
 export async function fetchTimeReport(event_id: string, user_id: string) {
   noStore();
   try {
@@ -570,34 +553,6 @@ export async function fetchAllStreck() {
   } catch (error) {
     console.error('Database All Streck Fetching Error:', error);
     throw new Error('Failed to fetch all streck');
-  }
-}
-
-export async function getNumStreckUser(id: string) {
-  noStore();
-  try {
-    const result = await sql`
-      SELECT 
-        u.id, 
-        u.nickname, 
-        u.role,
-        COALESCE(SUM(s.num_streck), 0) as streck_count
-      FROM 
-        users u
-      LEFT JOIN 
-        streck s ON u.id = s.user_id
-      WHERE
-        u.id = ${id}
-      GROUP BY 
-        u.id, u.nickname, u.role
-      HAVING 
-        COALESCE(SUM(s.num_streck), 0) > 0
-    `;
-
-    return result.rows[0];
-  } catch (error) {
-    console.error('Failed to fetch Num streck of user, error: ', error);
-    throw new Error('Failed to fetch num streck of user');
   }
 }
 

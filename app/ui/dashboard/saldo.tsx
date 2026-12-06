@@ -1,24 +1,13 @@
-import { fetchBalanceByID, getNumStreckUser, getSwishNumber } from '@/app/lib/data';
-
-export default async function SaldoBox({ id, role }: { id: string; role: string }) {
-  if (role === 'Killing' || role === 'Inaktiv' || role === 'Utesluten') {
-    return <div></div>;
-  }
-  const [balance, num_streck, sn] = await Promise.all([
-    fetchBalanceByID(id),
-    getNumStreckUser(id),
-    getSwishNumber(),
-  ]);
-
-  if (!balance) {
-    return <div>Hittade inte ditt saldo...</div>;
-  }
-
-  if (!num_streck) {
-    return <div>Hittade inte ditt saldo...</div>;
-  }
-
-  const swishNumber = sn?.value?.replace(/[\s-]/g, '') ?? '';
+export default function SaldoBox({
+  balance,
+  streckCount,
+  swishNumber: rawSwishNumber,
+}: {
+  balance: number | null;
+  streckCount: string;
+  swishNumber: string | null;
+}) {
+  const swishNumber = rawSwishNumber?.replace(/[\s-]/g, '') ?? '';
   const swishPayee = swishNumber.startsWith('0')
     ? `46${swishNumber.slice(1)}`
     : swishNumber.replace(/^\+/, '');
@@ -43,14 +32,12 @@ export default async function SaldoBox({ id, role }: { id: string; role: string 
         <div className="min-w-0">
           <dt className="text-sm font-medium text-gray-600 dark:text-gray-300">Ditt saldo</dt>
           <dd className="mt-1 text-2xl font-bold tabular-nums">
-            {balance.balance !== null ? `${balance.balance} kr` : '—'}
+            {balance !== null ? `${balance} kr` : '—'}
           </dd>
         </div>
         <div className="min-w-0">
           <dt className="text-sm font-medium text-gray-600 dark:text-gray-300">Antal streck</dt>
-          <dd className="mt-1 text-2xl font-bold tabular-nums">
-            {num_streck.streck_count !== null ? `${num_streck.streck_count}` : '—'}
-          </dd>
+          <dd className="mt-1 text-2xl font-bold tabular-nums">{streckCount}</dd>
         </div>
       </dl>
     </div>

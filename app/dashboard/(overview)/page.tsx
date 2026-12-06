@@ -3,10 +3,8 @@ import { lusitana } from '@/app/ui/fonts';
 import { Suspense } from 'react';
 import { Metadata } from 'next';
 import { auth } from '@/auth';
-import SaldoBox from '@/app/ui/dashboard/saldo';
+import StreckaAccount from '@/app/ui/dashboard/strecka-account';
 import Leaderboards from '@/app/ui/dashboard/leaderboards';
-import Skold_Kod from '@/app/ui/dashboard/skold_kod';
-import Flipper_kod from '@/app/ui/dashboard/flipper_kod';
 
 export const metadata: Metadata = {
   title: 'NKM',
@@ -28,23 +26,12 @@ export default async function Page() {
       </h1>
 
       <div className="grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-        {/* Left column with Strecka and SaldoBox */}
         <div className="min-w-0 space-y-6">
           <Strecka role={session.user.role} />
 
-          <Suspense fallback={<div>Laddar Saldo...</div>}>
-            <SaldoBox id={session.user.id} role={session.user.role} />
+          <Suspense fallback={<div>Laddar saldo och koder...</div>}>
+            <StreckaAccount id={session.user.id} role={session.user.role} />
           </Suspense>
-
-          <div className="grid grid-cols-2 gap-3">
-            <Suspense fallback={<div>Laddar Skölden Kod...</div>}>
-              <Skold_Kod id={session.user.id} role={session.user.role} />
-            </Suspense>
-
-            <Suspense fallback={<div>Laddar Flipper Kod...</div>}>
-              <Flipper_kod id={session.user.id} role={session.user.role} />
-            </Suspense>
-          </div>
         </div>
 
         <div className="min-w-0 space-y-6">

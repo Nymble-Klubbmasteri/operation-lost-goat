@@ -64,12 +64,52 @@ function leaderboardResponse() {
   });
 }
 
+function streckaAccountResponse({ params }) {
+  assert.deepEqual(params, [member.id]);
+  const permissionsPath = process.env.SMOKE_PERMISSIONS_PATH;
+  const role = permissionsPath
+    ? JSON.parse(require('node:fs').readFileSync(permissionsPath, 'utf8')).role
+    : member.role;
+  const balance = ['Marskalk', 'WraQ', 'Qnekt'].includes(role);
+  const skold = ['Marskalk', 'WraQ', 'Killing'].includes(role);
+  const flipper = ['Marskalk', 'WraQ'].includes(role);
+  const rows =
+    balance || skold || flipper
+      ? [
+          [
+            balance ? member.balance : null,
+            balance ? '0' : null,
+            balance ? '0700000000' : null,
+            skold ? 't' : 'f',
+            skold ? 'Fixture Shield' : null,
+            flipper ? 't' : 'f',
+            flipper ? 'Fixture Flipper' : null,
+          ],
+        ]
+      : [];
+  return Response.json({
+    command: 'SELECT',
+    rowCount: rows.length,
+    fields: [
+      { name: 'balance', dataTypeID: 23 },
+      { name: 'streckCount', dataTypeID: 25 },
+      { name: 'swishNumber', dataTypeID: 25 },
+      { name: 'showSkold', dataTypeID: 16 },
+      { name: 'skoldCode', dataTypeID: 25 },
+      { name: 'showFlipper', dataTypeID: 16 },
+      { name: 'flipperCode', dataTypeID: 25 },
+    ],
+    rows,
+  });
+}
+
 const fetch = globalThis.fetch;
 globalThis.fetch = async (input, init) => {
   const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
   if (url.hostname !== 'api.example.test') return fetch(input, init);
   assert.equal(new Headers(init.headers).get('neon-connection-string'), process.env.POSTGRES_URL);
   if (/WITH counts_by_user AS/i.test(init.body)) return leaderboardResponse();
+  if (/AS visible_settings/i.test(init.body)) return streckaAccountResponse(JSON.parse(init.body));
   const { query, params } = JSON.parse(init.body);
   const rows = queryRows(query.replace(/\s+/g, ' '), params);
   const columns = Object.keys(rows[0] ?? {});
