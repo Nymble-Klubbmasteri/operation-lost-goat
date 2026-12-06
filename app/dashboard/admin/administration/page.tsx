@@ -3,7 +3,6 @@ import { Metadata } from 'next';
 import { auth } from '@/auth';
 import { getFlipperCode, getSkoldCode, getStreckPrice, getSwishNumber } from '@/app/lib/data';
 import EditForm from '@/app/ui/admin/administration/edit-form';
-import ResetButton from '@/app/ui/admin/administration/reset-button';
 
 export const metadata: Metadata = {
   title: 'Administrera Hemsidan',
@@ -31,8 +30,6 @@ export default async function Page() {
       <EditForm setting={sn!} />
       <EditForm setting={sk!} />
       <EditForm setting={fk!} />
-      {/* Uncomment below when ready to launch */}
-      {/* <ResetButton /> */}
     </div>
   );
 }
