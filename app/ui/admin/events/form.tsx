@@ -15,8 +15,9 @@ import {
 import Link from 'next/link';
 import { Button } from '@/app/ui/button';
 import { createEvent, updateEvent } from '@/app/lib/actions';
-import { startTransition, useActionState, useState, type FormEvent } from 'react';
-import { AdminRemoveUserFromEvent } from '@/app/lib/actions';
+import { startTransition, useActionState, useState, useTransition, type FormEvent } from 'react';
+import { removeEventMember } from '@/app/lib/event-registration-actions';
+import toast from 'react-hot-toast';
 import {
   formatDateToLocal,
   eventTypeToString,
@@ -38,6 +39,20 @@ export default function Form({ event, users }: { event: EventForm | null; users:
   const createOrUpdateEvent = event ? updateEvent.bind(null, event.id) : createEvent;
   const [state, dispatch, pending] = useActionState(createOrUpdateEvent, initialState);
   const [type, setType] = useState(event ? event.type : null);
+  const [removing, startRemoving] = useTransition();
+  const usersById = new Map(users.map((user) => [user.id, user]));
+
+  function remove(userId: string) {
+    if (!event) return;
+    startRemoving(async () => {
+      try {
+        if (await removeEventMember(event.id, userId)) return;
+      } catch {
+        // A refresh can show whether a request with an uncertain result succeeded.
+      }
+      toast.error('Kunde inte ta bort anmälan.');
+    });
+  }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -183,7 +198,7 @@ export default function Form({ event, users }: { event: EventForm | null; users:
             <label className="mb-2 block text-sm font-medium">Uppskrivna</label>
             <ul className="space-y-2">
               {event.workers.map((workerId) => {
-                const user = users.find((u) => u.id === workerId);
+                const user = usersById.get(workerId);
                 return (
                   user && (
                     <li
@@ -191,10 +206,7 @@ export default function Form({ event, users }: { event: EventForm | null; users:
                       className="flex items-center justify-between rounded border border-gray-200 bg-white px-3 py-1 text-gray-900 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100"
                     >
                       <span>{user.name}</span>
-                      <Button
-                        type="button"
-                        onClick={() => AdminRemoveUserFromEvent(event.id, user.id)}
-                      >
+                      <Button type="button" disabled={removing} onClick={() => remove(user.id)}>
                         Ta bort
                       </Button>
                     </li>
@@ -211,7 +223,7 @@ export default function Form({ event, users }: { event: EventForm | null; users:
             <label className="mb-2 block text-sm font-medium">Reserver</label>
             <ul className="space-y-2">
               {event.reserves.map((workerId) => {
-                const user = users.find((u) => u.id === workerId);
+                const user = usersById.get(workerId);
                 return (
                   user && (
                     <li
@@ -219,10 +231,7 @@ export default function Form({ event, users }: { event: EventForm | null; users:
                       className="flex items-center justify-between rounded border border-gray-200 bg-white px-3 py-1 text-gray-900 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100"
                     >
                       <span>{user.name}</span>
-                      <Button
-                        type="button"
-                        onClick={() => AdminRemoveUserFromEvent(event.id, user.id)}
-                      >
+                      <Button type="button" disabled={removing} onClick={() => remove(user.id)}>
                         Ta bort
                       </Button>
                     </li>
