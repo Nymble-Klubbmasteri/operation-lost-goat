@@ -38,10 +38,16 @@ function exportRequest(
   vm.runInNewContext(source, {
     exports,
     Response,
+    console: { error() {} },
     require(name: string) {
       if (name === 'effect') return effect;
       if (name === '@/auth') return { auth: async () => session };
-      if (name === '@/app/lib/data') return { fetchPaidEventsForExport: fetchPaidEvents };
+      if (name === '@/app/lib/paid-event-export') {
+        return {
+          loadPaidEventExport: (from: string, to: string) =>
+            effect.Effect.tryPromise(() => fetchPaidEvents(from, to)),
+        };
+      }
       if (name === '@/app/lib/calendar-date') return calendarDate;
       throw new Error(`Unexpected import: ${name}`);
     },
