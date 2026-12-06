@@ -1,4 +1,4 @@
-import { fetchEventById, fetchUserById } from '@/app/lib/data';
+import { fetchEventById } from '@/app/lib/data';
 import { notFound } from 'next/navigation';
 import { Metadata } from 'next';
 import { auth } from '@/auth';
@@ -16,15 +16,12 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
     notFound();
   }
 
-  const event = await fetchEventById(id);
+  const event = await fetchEventById(id, session.user.id);
   if (!event || !canViewEvent(session.user.role, event.type)) notFound();
-
-  const user = await fetchUserById(session.user.id);
-  if (!user) notFound();
 
   return (
     <main>
-      <SeeEvent event={event} user_id={user.id} />
+      <SeeEvent event={event} user_id={session.user.id} />
     </main>
   );
 }

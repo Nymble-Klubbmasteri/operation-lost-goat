@@ -8,7 +8,6 @@ import {
   EventForm,
   DisplayUser,
   Setting,
-  DisplayWorkers,
   TimeReport,
   PicklistItem,
 } from '@/app/lib/definitions';
@@ -49,7 +48,7 @@ export async function fetchUserById(id: string) {
   }
 }
 
-export async function fetchEventById(id: string) {
+export async function fetchEventById(id: string, viewerId: string | null = null) {
   noStore();
 
   try {
@@ -71,14 +70,11 @@ export async function fetchEventById(id: string) {
         events.reserves,
         events.payment
       FROM events
-      WHERE events.id = ${id};
+      WHERE events.id = ${id}
+        AND (${viewerId}::uuid IS NULL OR EXISTS (SELECT 1 FROM users WHERE id = ${viewerId}));
     `;
 
-    const event = data.rows.map((event) => ({
-      ...event,
-    }));
-
-    return event[0];
+    return data.rows[0];
   } catch (error) {
     console.error('Database error:', error);
     throw new Error('Failed to fetch event.');
@@ -485,24 +481,6 @@ export async function fetchTimeReport(event_id: string, user_id: string) {
   } catch (error) {
     console.error('Database error:', error);
     throw new Error('Failed to fetch balance');
-  }
-}
-
-export async function fetchUserNamesByIDs(ids: string[]) {
-  noStore();
-
-  try {
-    if (ids.length === 0) return [];
-    const result = await sql.query<DisplayWorkers & { id: string }>(
-      'SELECT id, name, nickname FROM users WHERE id = ANY($1::uuid[])',
-      [ids],
-    );
-    const names = new Map(result.rows.map(({ id, name, nickname }) => [id, { name, nickname }]));
-    // SQL may return a different order; retain the event's order and duplicate IDs.
-    return ids.map((id) => names.get(id)).filter((user): user is DisplayWorkers => Boolean(user));
-  } catch (error) {
-    console.error('Failed to fetch user names Error:', error);
-    return [];
   }
 }
 

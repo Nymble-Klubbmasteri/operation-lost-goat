@@ -188,20 +188,19 @@ test('untrusted search is bound and sort/direction use allowlists', async () => 
 
 const element = (type: unknown, props: unknown) => ({ type, props });
 const jsx = { jsx: element, jsxs: element };
-function detail(role: string, type: number) {
-  let userFetches = 0;
+function detail(role: string, type: number, hasViewer = true) {
+  const calls: string[][] = [];
   const event = { id: 'event-1', type };
   const page = load<{
     default: (props: { params: Promise<{ id: string }> }) => Promise<{
-      props: { children: { props: { event: typeof event } } };
+      props: { children: { props: { event: typeof event; user_id: string } } };
     }>;
   }>('app/dashboard/events/[id]/see/page.tsx', {
     'react/jsx-runtime': jsx,
     '@/app/lib/data': {
-      fetchEventById: async () => event,
-      fetchUserById: async () => {
-        userFetches++;
-        return { id: 'user-1' };
+      fetchEventById: async (...args: string[]) => {
+        calls.push(args);
+        return hasViewer ? event : undefined;
       },
     },
     'next/navigation': {
@@ -213,22 +212,28 @@ function detail(role: string, type: number) {
     '@/app/ui/events/see-event': { default: 'SeeEvent' },
     '@/app/lib/event-visibility': visibility,
   }).default;
-  return { page, event, userFetches: () => userFetches };
+  return { page, event, calls };
 }
 
-test('direct detail URL denies restricted events before loading user data', async () => {
+test('the detail route checks account existence with the event and keeps role-based visibility', async () => {
+  const params = Promise.resolve({ id: 'event-1' });
   const denied = detail('Qnekt', 3);
-  await assert.rejects(denied.page({ params: Promise.resolve({ id: 'event-1' }) }), /NOT_FOUND/);
-  assert.equal(denied.userFetches(), 0);
+  await assert.rejects(denied.page({ params }), /NOT_FOUND/);
+  assert.deepEqual(denied.calls, [['event-1', 'user-1']]);
+  await assert.rejects(detail('Marskalk', 3, false).page({ params }), /NOT_FOUND/);
+  const withoutRole = detail('', 1);
+  await assert.rejects(withoutRole.page({ params }), /NOT_FOUND/);
+  assert.deepEqual(withoutRole.calls, []);
   for (const [role, type] of [
     ['Marskalk', 3],
     ['WraQ', 3],
     ['Qnekt', 1],
   ] as const) {
     const allowed = detail(role, type);
-    const result = await allowed.page({ params: Promise.resolve({ id: 'event-1' }) });
+    const result = await allowed.page({ params });
     assert.equal(result.props.children.props.event, allowed.event);
-    assert.equal(allowed.userFetches(), 1);
+    assert.equal(result.props.children.props.user_id, 'user-1');
+    assert.deepEqual(allowed.calls, [['event-1', 'user-1']]);
   }
 });
 
