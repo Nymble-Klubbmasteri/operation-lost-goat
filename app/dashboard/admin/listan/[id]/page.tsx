@@ -37,7 +37,12 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
       time: new Date(l.time),
       amount: l.value,
       type: 'Logg',
-      message: l.type === 'streck_refund' ? 'Återbetalning av streck' : 'Insättning / Ändring',
+      message:
+        l.type === 'streck_refund'
+          ? 'Återbetalning av streck'
+          : l.type === 'balance_set'
+            ? 'Saldo satt'
+            : 'Insättning / Ändring',
       admin: l.admin_name || 'Okänd admin',
     })),
     ...user_streck.map((s: any) => ({

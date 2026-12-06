@@ -1,13 +1,25 @@
 'use client';
 
 import { useRef, useState, useTransition } from 'react';
-import { refundStreck, updateBalance } from '@/app/lib/accounting-actions';
-import { MinusIcon, PlusIcon } from '@heroicons/react/24/outline';
+import { refundStreck, setBalance, updateBalance } from '@/app/lib/accounting-actions';
+import { MinusIcon, PencilIcon, PlusIcon } from '@heroicons/react/24/outline';
 import toast from 'react-hot-toast';
 
 export function AdjustBalanceButton({ userId }: { userId: string }) {
+  return <BalanceButton userId={userId} />;
+}
+
+export function SetBalanceButton({ userId, balance }: { userId: string; balance: number }) {
+  return <BalanceButton userId={userId} currentBalance={balance} />;
+}
+
+function BalanceButton({ userId, currentBalance }: { userId: string; currentBalance?: number }) {
+  const setting = currentBalance !== undefined;
+  const label = setting ? 'Sätt saldo' : 'Justera saldo';
+  const Icon = setting ? PencilIcon : PlusIcon;
   const [open, setOpen] = useState(false);
   const [amount, setAmount] = useState('');
+  const [expectedBalance, setExpectedBalance] = useState<number>();
 
   const [pending, startTransition] = useTransition();
   const operationId = useRef<string | null>(null);
@@ -16,7 +28,10 @@ export function AdjustBalanceButton({ userId }: { userId: string }) {
     const id = (operationId.current ??= crypto.randomUUID());
     startTransition(async () => {
       try {
-        const result = await updateBalance(userId, amount, id);
+        const result =
+          expectedBalance === undefined
+            ? await updateBalance(userId, amount, id)
+            : await setBalance(userId, amount, expectedBalance, id);
         if (!result.ok) {
           toast.error(result.message);
           return;
@@ -35,19 +50,27 @@ export function AdjustBalanceButton({ userId }: { userId: string }) {
     <>
       <button
         type="button"
-        aria-label="Justera saldo"
-        onClick={() => setOpen(true)}
-        className="rounded-md border border-gray-300 bg-white p-2 text-gray-900 hover:bg-gray-100 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:hover:bg-gray-700"
+        aria-label={label}
+        onClick={() => {
+          setExpectedBalance(currentBalance);
+          if (currentBalance !== undefined) {
+            setAmount(String(currentBalance));
+            operationId.current = null;
+          }
+          setOpen(true);
+        }}
+        className="inline-flex items-center gap-2 rounded-md border border-gray-300 bg-white p-2 text-gray-900 hover:bg-gray-100 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:hover:bg-gray-700"
       >
-        <PlusIcon className="w-5" />
+        <Icon className="w-5" />
+        {setting && label}
       </button>
       {open && (
         <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-30">
           <div className="flex flex-col gap-2 rounded-lg bg-white p-6 text-gray-900 shadow-lg dark:bg-gray-800 dark:text-gray-100">
-            <h2 className="text-lg font-semibold">Justera Saldo</h2>
+            <h2 className="text-lg font-semibold">{label}</h2>
             <input
               type="number"
-              aria-label="Belopp i kronor"
+              aria-label={setting ? 'Nytt saldo i kronor' : 'Ändring i kronor'}
               className="border border-gray-300 bg-white p-2 text-gray-900 placeholder:text-gray-500 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100 dark:placeholder:text-gray-400"
               placeholder="Belopp"
               value={amount}

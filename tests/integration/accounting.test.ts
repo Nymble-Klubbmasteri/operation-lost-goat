@@ -212,3 +212,20 @@ test('the legacy balance and removal exports use the authorized atomic writes', 
   assert.equal(await balanceOf(id), '115');
   assert.equal(await auditFor(id), `balance_change|15|${admin}\nstreck_refund|20|${admin}`);
 });
+
+test('setting an exact balance keeps its audit entry and rejects a stale starting balance', async () => {
+  const id = await member();
+  const administrator = actions(admin);
+  const setId = randomUUID();
+
+  assert.equal((await actions(id).setBalance(id, '150', 100, randomUUID())).ok, false);
+  assert.equal((await administrator.setBalance(id, '150', 100, setId)).ok, true);
+  await buy(id)(1, randomUUID());
+  assert.equal((await administrator.setBalance(id, '150', 100, setId)).ok, true);
+  assert.equal((await administrator.setBalance(id, '200', 150, randomUUID())).ok, false);
+  assert.equal(await balanceOf(id), '130');
+
+  assert.equal((await administrator.setBalance(id, '200', 130, randomUUID())).ok, true);
+  assert.equal(await balanceOf(id), '200');
+  assert.equal(await auditFor(id), `balance_set|50|${admin}\nbalance_set|70|${admin}`);
+});
