@@ -136,6 +136,11 @@ test(
     const dashboard = await request('/dashboard');
     assert.equal(dashboard.status, 200);
     const dashboardHtml = await dashboard.text();
+    assert.match(dashboardHtml, /Fixture Leader/);
+    assert.match(dashboardHtml, /High Score Senaste 24 Timmar/);
+    assert.match(dashboardHtml, /Ditt saldo/);
+    assert.match(dashboardHtml, /100 kr/);
+    assert.match(dashboardHtml, /0700000000/);
     assert.match(dashboardHtml, /Strecka/);
     assert.equal((await request('/api/admin/export')).status, 404);
 

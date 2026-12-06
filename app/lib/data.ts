@@ -467,23 +467,6 @@ export async function fetchFilteredEventsAdmin(
   }
 }
 
-export async function fetchBalanceByID(id: string) {
-  noStore();
-  try {
-    const balance = await sql`
-      SELECT users.balance
-      FROM users
-      WHERE
-        users.id = ${id}
-    `;
-
-    return balance.rows[0];
-  } catch (error) {
-    console.error('Database error:', error);
-    throw new Error('Failed to fetch balance');
-  }
-}
-
 export async function fetchTimeReport(event_id: string, user_id: string) {
   noStore();
   try {
@@ -573,65 +556,6 @@ export async function fetchAllStreck() {
   }
 }
 
-export async function getTopList() {
-  noStore();
-  try {
-    const result = await sql`
-      SELECT 
-        u.id, 
-        u.nickname, 
-        u.role,
-        COALESCE(SUM(s.num_streck), 0) as streck_count
-      FROM 
-        users u
-      LEFT JOIN 
-        streck s ON u.id = s.user_id
-      WHERE
-        u.role = 'Marskalk' OR u.role = 'WraQ' OR u.role = 'Qnekt'
-      GROUP BY 
-        u.id, u.nickname, u.role
-      HAVING 
-        COALESCE(SUM(s.num_streck), 0) > 0
-      ORDER BY 
-        streck_count DESC
-      LIMIT 10
-    `;
-
-    return result.rows;
-  } catch (error) {
-    console.error('Failed to fetch Top List, error: ', error);
-    throw new Error('Failed to fetch top list');
-  }
-}
-
-export async function getNumStreckUser(id: string) {
-  noStore();
-  try {
-    const result = await sql`
-      SELECT 
-        u.id, 
-        u.nickname, 
-        u.role,
-        COALESCE(SUM(s.num_streck), 0) as streck_count
-      FROM 
-        users u
-      LEFT JOIN 
-        streck s ON u.id = s.user_id
-      WHERE
-        u.id = ${id}
-      GROUP BY 
-        u.id, u.nickname, u.role
-      HAVING 
-        COALESCE(SUM(s.num_streck), 0) > 0
-    `;
-
-    return result.rows[0];
-  } catch (error) {
-    console.error('Failed to fetch Num streck of user, error: ', error);
-    throw new Error('Failed to fetch num streck of user');
-  }
-}
-
 export async function fetchUsersForDisplay() {
   noStore();
   try {
@@ -685,72 +609,6 @@ export async function fetchMembersByRole(role: string) {
   } catch (error) {
     console.error('Database Error:', error);
     throw new Error(`Failed to fetch members with role: ${role}`);
-  }
-}
-
-export async function getTopListByYear() {
-  noStore();
-  try {
-    const currentYear = new Date().getFullYear();
-
-    const result = await sql`
-      SELECT 
-        u.id, 
-        u.nickname, 
-        u.role,
-        COALESCE(SUM(s.num_streck), 0) as streck_count
-      FROM 
-        users u
-      LEFT JOIN 
-        streck s ON u.id = s.user_id
-      WHERE
-        (u.role = 'Marskalk' OR u.role = 'WraQ' OR u.role = 'Qnekt') AND EXTRACT(YEAR FROM s.time) = ${currentYear}
-      GROUP BY 
-        u.id, u.nickname
-      HAVING 
-        COALESCE(SUM(s.num_streck), 0) > 0
-      ORDER BY 
-        streck_count DESC
-      LIMIT 10
-    `;
-
-    return result.rows;
-  } catch (error) {
-    console.error('Failed to fetch Top List by year, error: ', error);
-    throw new Error('Failed to fetch top list by year');
-  }
-}
-
-export async function getTopListLast24Hours() {
-  noStore();
-  try {
-    const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-
-    const result = await sql`
-      SELECT 
-        u.id, 
-        u.nickname, 
-        u.role,
-        COALESCE(SUM(s.num_streck), 0) as streck_count
-      FROM 
-        users u
-      LEFT JOIN 
-        streck s ON u.id = s.user_id
-      WHERE
-        (u.role = 'Marskalk' OR u.role = 'WraQ' OR u.role = 'Qnekt')
-        AND s.time > ${twentyFourHoursAgo}
-      GROUP BY 
-        u.id, u.nickname
-      HAVING 
-        COALESCE(SUM(s.num_streck), 0) > 0
-      ORDER BY 
-        streck_count DESC
-    `;
-
-    return result.rows;
-  } catch (error) {
-    console.error('Failed to fetch Top List for last 24 hours, error: ', error);
-    throw new Error('Failed to fetch top list for last 24 hours');
   }
 }
 
@@ -1013,70 +871,5 @@ export async function fetchPicklist(event_id: string) {
   } catch (error) {
     console.error('Database Error:', error);
     throw new Error('Failed to fetch picklist');
-  }
-}
-
-export async function countAllStreck(year: number) {
-  noStore();
-  try {
-    if (year === 0) {
-      const totStreck = await sql<{ streck_count: number }>`
-        SELECT
-          COALESCE(SUM(num_streck), 0) AS streck_count
-        FROM
-          streck
-      `;
-
-      return totStreck.rows[0];
-    }
-
-    const totStreck = await sql<{ streck_count: number }>`
-      SELECT
-        COALESCE(SUM(num_streck), 0) AS streck_count
-      FROM
-        streck
-      WHERE
-        EXTRACT(YEAR FROM time) = ${year}
-    `;
-
-    return totStreck.rows[0];
-  } catch (error) {
-    console.error('Database Error:', error);
-    throw new Error('Failed to fetch streck count');
-  }
-}
-
-export async function averageStreckPerDay() {
-  noStore();
-  try {
-    const firstStreckDate = '2025-05-22';
-
-    const result = await sql<{
-      average_streck_per_day: number;
-      streck_count: number;
-      days: number;
-    }>`
-      WITH date_range AS (
-        SELECT
-          ${firstStreckDate}::date AS start_date,
-          CURRENT_DATE AS end_date
-      ), streck_sum AS (
-        SELECT
-          COALESCE(SUM(num_streck), 0)::int AS streck_count
-        FROM
-          streck
-      )
-      SELECT
-        ss.streck_count,
-        (dr.end_date - dr.start_date + 1)::int AS days,
-        ROUND((ss.streck_count::numeric / (dr.end_date - dr.start_date + 1)), 2)::float AS average_streck_per_day
-      FROM
-        date_range dr, streck_sum ss
-    `;
-
-    return result.rows[0];
-  } catch (error) {
-    console.error('Database Error:', error);
-    throw new Error('Failed to fetch average streck per day');
   }
 }
