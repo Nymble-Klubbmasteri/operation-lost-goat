@@ -1,20 +1,23 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { test } from 'node:test';
+import { before, test } from 'node:test';
 import { loadStreckAction } from '../streck-action.ts';
-
-import { postgresFixture, sqlLiteral } from './postgres.ts';
+import { migrationRunner, postgresFixture, sqlLiteral } from './postgres.ts';
 
 const userId = randomUUID();
-const { psql, execute } = postgresFixture(`
-  CREATE TABLE users (id uuid PRIMARY KEY, balance integer NOT NULL, role text NOT NULL);
+let sessionVersion = 0;
+const { schema, psql, execute } = postgresFixture(`
+  CREATE TABLE users (id uuid PRIMARY KEY, balance integer NOT NULL, role varchar(255), password text NOT NULL, admin varchar(255));
   CREATE TABLE settings (key text PRIMARY KEY, value text);
   CREATE TABLE streck (id uuid PRIMARY KEY, user_id uuid NOT NULL REFERENCES users, amount integer NOT NULL, num_streck integer NOT NULL);
-  INSERT INTO users VALUES ('${userId}', 0, 'Marskalk');
+  INSERT INTO users (id, balance, role, password) VALUES ('${userId}', 0, 'Marskalk', 'first-fixture-hash');
 `);
 
+const dbmate = migrationRunner(schema);
+before(() => dbmate('db:migrate'));
+
 const buy = loadStreckAction(
-  async () => ({ user: { id: userId } }),
+  async () => ({ user: { id: userId }, sessionVersion }),
   async (parts, ...values) => {
     const id = await execute(parts, ...values);
     return { rows: id ? [{ id }] : [] };
@@ -105,4 +108,22 @@ test('ineligible accounts and invalid prices cannot charge', async () => {
   await reset(100, -20);
   await assert.rejects(buy(1, randomUUID()), /not recorded/);
   assert.equal(await ledger(), '100');
+});
+
+test('a password change revokes old purchases and receipt retries until sign-in', async () => {
+  await reset(100, 20);
+  const purchaseId = randomUUID();
+  assert.deepEqual(await buy(1, purchaseId), { id: purchaseId });
+  assert.equal(await psql('UPDATE users SET password = password RETURNING session_version'), '0');
+  assert.equal(
+    await psql("UPDATE users SET password = 'new-fixture-hash' RETURNING session_version"),
+    '1',
+  );
+  await assert.rejects(buy(1, randomUUID()), /not recorded/);
+  await assert.rejects(buy(1, purchaseId), /not recorded/);
+  assert.equal(await ledger(), '80\n20|1');
+
+  sessionVersion = 1;
+  assert.deepEqual(await buy(1, purchaseId), { id: purchaseId });
+  assert.equal(await ledger(), '80\n20|1');
 });

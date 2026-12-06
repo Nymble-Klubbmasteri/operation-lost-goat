@@ -57,7 +57,9 @@ function isEventField(field: unknown): field is keyof EventInput {
   return typeof field === 'string' && Object.hasOwn(EventInput.fields, field);
 }
 
-function writeEvent(event: EventInput, userId: string, id?: string) {
+type EditorSession = { userId: string; version: number };
+
+function writeEvent(event: EventInput, { userId, version }: EditorSession, id?: string) {
   const payment = eventTypeIsPaid(event.type) ? event.payment : 0;
   // Check the saved admin permission in the write itself, even for an older session.
   if (id === undefined) {
@@ -66,7 +68,9 @@ function writeEvent(event: EventInput, userId: string, id?: string) {
       SELECT ${event.name}, ${event.date}::date, ${event.start_work_time}, ${event.end_work_time},
         ${event.start_event_time}, ${event.end_event_time}, ${event.locations}, ${event.responsible}::uuid,
         ${event.type}::integer, ${event.sought_workers}::integer, ${payment}::integer, ${event.notes}
-      WHERE EXISTS (SELECT 1 FROM users WHERE id = ${userId} AND admin = 'Yes')
+      WHERE EXISTS (
+        SELECT 1 FROM users WHERE id = ${userId} AND is_admin AND session_version = ${version}
+      )
       RETURNING id
     `;
   }
@@ -78,14 +82,16 @@ function writeEvent(event: EventInput, userId: string, id?: string) {
       end_event_time = ${event.end_event_time}, locations = ${event.locations},
       responsible = ${event.responsible}, type = ${event.type}, sought_workers = ${event.sought_workers},
       payment = ${payment}, notes = ${event.notes}
-    WHERE id = ${id} AND EXISTS (SELECT 1 FROM users WHERE id = ${userId} AND admin = 'Yes')
+    WHERE id = ${id} AND EXISTS (
+      SELECT 1 FROM users WHERE id = ${userId} AND is_admin AND session_version = ${version}
+    )
     RETURNING id
   `;
 }
 
 const persistEvent = Effect.fn('persistEvent')(function* (
   formData: FormData,
-  userId: string,
+  editor: EditorSession,
   id?: string,
 ) {
   const fields = Object.fromEntries(
@@ -93,7 +99,7 @@ const persistEvent = Effect.fn('persistEvent')(function* (
   );
   const input = yield* decodeEventInput(fields);
   const result = yield* Effect.tryPromise({
-    try: () => writeEvent(input, userId, id),
+    try: () => writeEvent(input, editor, id),
     catch: (cause) => new EventWriteFailed({ cause }),
   });
   if (!result.rows[0]) return yield* new EventWriteRejected();
@@ -104,7 +110,11 @@ export async function saveEvent(formData: FormData, id?: string): Promise<EventE
   if (!session?.user?.id) redirect('/dashboard');
 
   const result = await Effect.runPromise(
-    persistEvent(formData, session.user.id, id).pipe(Effect.result),
+    persistEvent(
+      formData,
+      { userId: session.user.id, version: session.sessionVersion ?? 0 },
+      id,
+    ).pipe(Effect.result),
   );
   if (Result.isSuccess(result)) {
     revalidatePath('/dashboard/admin/events');

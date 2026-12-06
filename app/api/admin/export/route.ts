@@ -39,7 +39,7 @@ export async function GET(request: NextRequest) {
       status: 404,
     });
   }
-  if (session.user.admin !== 'Yes') {
+  if (!session.user.isAdmin) {
     return new Response('', {
       status: 404,
     });

@@ -17,6 +17,45 @@ Open [http://localhost:3000](http://localhost:3000) with your browser to see the
 
 This project uses [`next/font`](https://nextjs.org/docs/basic-features/font-optimization) to automatically optimize and load Inter, a custom Google Font.
 
+## Database migrations
+
+Set `MIGRATION_DATABASE_URL` to a direct PostgreSQL connection for the intended
+database, using a role with schema change permissions.
+
+```bash
+npm ci --ignore-scripts
+npm run db:status
+npm run db:migrate
+npm run db:status -- --exit-code
+```
+
+dbmate records applied versions in the target database’s `schema_migrations`
+table. Add a new file for each later schema change. Seed the base tables before
+migrating a fresh development database.
+
+Apply `001_auth_permissions.sql` before merging the auth release, because merging
+deploys the application. One transaction adds session versions and boolean admin
+permissions. The current release can keep serving traffic while the migration runs.
+If a table lock blocks a change for five seconds, dbmate rolls back the migration
+and it can be retried.
+
+Before the first rollout, confirm dbmate lists version `001` as pending.
+If an earlier draft of version `001` was already recorded on the target, use a
+forward migration to reconcile the schema. dbmate tracks the version number.
+
+The migration grants admin only for exact `'Yes'` values. It syncs the
+legacy text column with the new boolean during the transition. A later migration
+can remove the legacy column and set the boolean column default to `false` once
+all writers use the new field. Until then, the trigger supplies `false` when
+neither input grants admin.
+
+Keep the migration applied during an application rollback. For an emergency
+rollback to code that predates session version checks, redeploy that code with a
+fresh `AUTH_SECRET` before switching production traffic to it. This signs
+everyone out and keeps revoked cookies from being accepted by the older code.
+Vercel Instant Rollback restores the old deployment’s environment variables, so
+use a new deployment for this recovery.
+
 ## Code quality
 
 Use Node.js 24 and install the locked dependencies with `npm ci`.
@@ -39,8 +78,9 @@ files under `tests/` for local fixtures or `tests/integration/` for behavior
 that needs PostgreSQL. Both are picked up by the existing commands.
 
 To run the PostgreSQL suite locally, start a disposable PostgreSQL 17 container
-and set `POSTGRES_TEST_CONTAINER` to its name or ID. Each suite uses its own
-temporary schema and drops it when the suite ends.
+with a port published on loopback. Set `POSTGRES_TEST_CONTAINER` to its name or
+ID and `POSTGRES_TEST_DATABASE_URL` to the URL for that published port. Each
+suite uses its own temporary schema and drops it when the suite ends.
 
 `npm run build` runs Oxlint and the formatting check before building Next.js.
 A full build still requires the application environment variables.

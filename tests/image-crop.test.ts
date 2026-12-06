@@ -203,7 +203,7 @@ function profileSave({ failUpload = false } = {}) {
   })) {
     form.set(field, value);
   }
-  const update = () => exports.updateProfile('fixture-user', {}, form);
+  const update = () => exports.updateProfile({}, form);
   return { form, update, uploads, writes, revalidated };
 }
 

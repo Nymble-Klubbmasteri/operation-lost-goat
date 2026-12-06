@@ -26,7 +26,7 @@ export async function fetchUserById(id: string) {
         email,
         balance,
         role,
-        admin,
+        is_admin AS "isAdmin",
         image_nice_url,
         image_chaotic_url,
         nickname,

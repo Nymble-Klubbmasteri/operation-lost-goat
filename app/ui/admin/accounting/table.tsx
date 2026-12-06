@@ -2,7 +2,6 @@ import { fetchStreckFilteredUsers } from '@/app/lib/data';
 import { ClipboardIcon } from '@heroicons/react/24/outline';
 import Link from 'next/link';
 import { AdjustBalanceButton } from './buttons';
-import { auth } from '@/auth';
 
 export default async function UsersTable({
   query,
@@ -11,15 +10,7 @@ export default async function UsersTable({
   query: string;
   currentPage: number;
 }) {
-  var users = await fetchStreckFilteredUsers(query, currentPage);
-  const session = await auth();
-  if (!session?.user.id) {
-    return (
-      <div>
-        <p>Du har inget id!</p>
-      </div>
-    );
-  }
+  const users = await fetchStreckFilteredUsers(query, currentPage);
 
   return (
     <div className="mt-6 flow-root">
@@ -41,7 +32,7 @@ export default async function UsersTable({
                     <p className="text-xl font-medium">{user.balance}</p>
                   </div>
                   <div className="flex justify-end gap-2">
-                    <SeeUser id={user.id} admin_id={session.user.id!} />
+                    <SeeUser id={user.id} />
                   </div>
                 </div>
               </div>
@@ -76,7 +67,7 @@ export default async function UsersTable({
 
                   <td className="whitespace-nowrap py-3 pl-6 pr-3">
                     <div className="flex justify-end gap-3">
-                      <SeeUser id={user.id} admin_id={session.user.id!} />
+                      <SeeUser id={user.id} />
                     </div>
                   </td>
                 </tr>
@@ -89,7 +80,7 @@ export default async function UsersTable({
   );
 }
 
-export function SeeUser({ id, admin_id }: { id: string; admin_id: string }) {
+function SeeUser({ id }: { id: string }) {
   return (
     <div className="flex gap-2">
       <Link
@@ -98,7 +89,7 @@ export function SeeUser({ id, admin_id }: { id: string; admin_id: string }) {
       >
         <ClipboardIcon className="w-5" />
       </Link>
-      <AdjustBalanceButton userId={id} adminId={admin_id} />
+      <AdjustBalanceButton userId={id} />
     </div>
   );
 }
