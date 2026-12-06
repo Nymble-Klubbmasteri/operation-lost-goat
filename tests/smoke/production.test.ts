@@ -148,6 +148,32 @@ test(
     assert.equal(catalogue.status, 200);
     assert.match(await catalogue.text(), /Fixture Soda/);
 
+    const schedule = await request('/dashboard/schedule');
+    assert.equal(schedule.status, 200);
+    const scheduleHtml = await schedule.text();
+    assert.match(scheduleHtml, /Fixture Upcoming Shift/);
+    assert.doesNotMatch(scheduleHtml, /Fixture Past Shift|\/report\//);
+    assert.match(scheduleHtml, /href="\/dashboard\/schedule\?view=all"[^>]*>Visa tidigare event/);
+
+    for (const search of ['view=invalid', 'view=all&view=upcoming']) {
+      const fallbackSchedule = await request(`/dashboard/schedule?${search}`);
+      assert.equal(fallbackSchedule.status, 200);
+      const fallbackHtml = await fallbackSchedule.text();
+      assert.match(fallbackHtml, /Fixture Upcoming Shift/);
+      assert.doesNotMatch(fallbackHtml, /Fixture Past Shift/);
+    }
+
+    const history = await request('/dashboard/schedule?view=all');
+    assert.equal(history.status, 200);
+    const historyHtml = await history.text();
+    assert.match(historyHtml, /Fixture Upcoming Shift/);
+    assert.match(historyHtml, /Fixture Past Shift/);
+    assert.match(
+      historyHtml,
+      /href="\/dashboard\/events\/00000000-0000-4000-8000-000000000012\/report\//,
+    );
+    assert.match(historyHtml, /href="\/dashboard\/schedule"[^>]*>Dölj tidigare event/);
+
     const profile = await request('/dashboard/profile');
     assert.equal(profile.status, 200);
     const profileHtml = await profile.text();

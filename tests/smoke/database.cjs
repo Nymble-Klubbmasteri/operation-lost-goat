@@ -103,6 +103,36 @@ function streckaAccountResponse({ params }) {
   });
 }
 
+function scheduleResponse({ params }) {
+  const [userId, view] = params;
+  assert.equal(userId, member.id);
+  assert.ok(['upcoming', 'all'].includes(view));
+  const rows = [
+    ['00000000-0000-4000-8000-000000000011', 'Fixture Upcoming Shift', '2099-12-01', '4', '18:00'],
+  ];
+  if (view === 'all') {
+    rows.push([
+      '00000000-0000-4000-8000-000000000012',
+      'Fixture Past Shift',
+      '2020-12-01',
+      '4',
+      '18:00',
+    ]);
+  }
+  return Response.json({
+    command: 'SELECT',
+    rowCount: rows.length,
+    fields: [
+      { name: 'id', dataTypeID: 2950 },
+      { name: 'name', dataTypeID: 25 },
+      { name: 'date', dataTypeID: 25 },
+      { name: 'type', dataTypeID: 23 },
+      { name: 'start_work_time', dataTypeID: 25 },
+    ],
+    rows,
+  });
+}
+
 const fetch = globalThis.fetch;
 globalThis.fetch = async (input, init) => {
   const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
@@ -110,6 +140,7 @@ globalThis.fetch = async (input, init) => {
   assert.equal(new Headers(init.headers).get('neon-connection-string'), process.env.POSTGRES_URL);
   if (/WITH counts_by_user AS/i.test(init.body)) return leaderboardResponse();
   if (/AS visible_settings/i.test(init.body)) return streckaAccountResponse(JSON.parse(init.body));
+  if (/= ANY\(workers\)/i.test(init.body)) return scheduleResponse(JSON.parse(init.body));
   const { query, params } = JSON.parse(init.body);
   const rows = queryRows(query.replace(/\s+/g, ' '), params);
   const columns = Object.keys(rows[0] ?? {});

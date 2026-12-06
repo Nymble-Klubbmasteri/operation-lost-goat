@@ -705,35 +705,6 @@ export async function getSkoldCode() {
   }
 }
 
-export async function fetchUserEvents(userId: string) {
-  noStore();
-
-  try {
-    const userEvents = await sql<{
-      id: string;
-      name: string;
-      date: string;
-      type: number;
-      start_work_time: string;
-    }>`
-      SELECT
-        id,
-        name,
-        date,
-        type,
-        start_work_time
-      FROM events
-      WHERE ${userId} = ANY(workers)
-      ORDER BY date DESC
-    `;
-
-    return userEvents.rows;
-  } catch (error) {
-    console.error('Database Error:', error);
-    throw new Error('Failed to fetch user events.');
-  }
-}
-
 export async function fetchBank() {
   noStore();
   try {

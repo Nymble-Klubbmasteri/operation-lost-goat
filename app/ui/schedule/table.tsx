@@ -1,60 +1,45 @@
-'use client';
-import { useState, useEffect } from 'react';
-import { eventIsReportable, formatDateToLocal } from '@/app/lib/utils';
+import { Effect, Result } from 'effect';
+import { loadSchedule, type ScheduleView } from '@/app/lib/schedule';
+import { eventIsReportable } from '@/app/lib/utils';
 import { GoToEvent, ReportOnEvent } from '../events/buttons';
 
-export default function Table({ events, user_id }: { events: any[]; user_id: string }) {
-  const [showPastEvents, setShowPastEvents] = useState(false);
-  const [filteredEvents, setFilteredEvents] = useState(events);
+export default async function Table({ userId, view }: { userId: string; view: ScheduleView }) {
+  const result = await Effect.runPromise(loadSchedule(userId, view).pipe(Effect.result));
+  if (Result.isFailure(result)) {
+    console.error('Schedule could not load:', result.failure);
+    return <p role="alert">Schemat kunde inte laddas. Ladda om sidan för att försöka igen.</p>;
+  }
 
-  useEffect(() => {
-    const now = new Date();
-    setFilteredEvents(
-      events.filter((event) => (showPastEvents ? true : new Date(event.date) >= now)),
-    );
-  }, [showPastEvents, events]);
+  const events = result.success.map((event) => {
+    const { date, type, start_work_time } = event;
+    const canReport =
+      date !== null &&
+      type !== null &&
+      start_work_time !== null &&
+      eventIsReportable({ date: `${date}T00:00:00`, type, start_work_time });
+    return { ...event, canReport };
+  });
+
+  if (events.length === 0) {
+    return <p>{view === 'all' ? 'Inga event hittades.' : 'Inga kommande event.'}</p>;
+  }
 
   return (
-    <div className="mt-6 flow-root">
+    <div className="flow-root">
       <div className="inline-block min-w-full align-middle">
         <div className="rounded-lg bg-surface-light p-2 md:pt-0 dark:bg-surface-dark">
-          <div className="mb-4 flex items-center justify-end gap-2">
-            <label
-              htmlFor="togglePastEvents"
-              className="text-sm font-medium text-gray-700 dark:text-gray-300"
-            >
-              {showPastEvents ? 'Visa tidigare event?' : 'Visa tidigare event?'}
-            </label>
-            <button
-              id="togglePastEvents"
-              onClick={() => setShowPastEvents((prev) => !prev)}
-              className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                showPastEvents ? 'bg-blue-600' : 'bg-gray-300 dark:bg-gray-600'
-              }`}
-            >
-              <span
-                className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                  showPastEvents ? 'translate-x-6' : 'translate-x-1'
-                }`}
-              />
-            </button>
-          </div>
           <div className="md:hidden">
-            {filteredEvents?.map((event) => (
+            {events.map((event) => (
               <div key={event.id} className="mb-2 w-full rounded-md bg-white p-4 dark:bg-gray-800">
                 <div className="flex items-center justify-between border-b pb-4">
                   <div className="mb-2 flex items-center">
                     <p>{event.name}</p>
                   </div>
-                  <p className="text-sm text-gray-500 dark:text-gray-400">
-                    {formatDateToLocal(event.date)}
-                  </p>
+                  <p className="text-sm text-gray-500 dark:text-gray-400">{event.date ?? '—'}</p>
                 </div>
                 <div className="flex w-full items-center justify-between pt-4">
                   <div className="flex justify-end gap-2">
-                    {eventIsReportable(event) && (
-                      <ReportOnEvent event_id={event.id} user_id={user_id} />
-                    )}
+                    {event.canReport && <ReportOnEvent event_id={event.id} user_id={userId} />}
                     <GoToEvent id={event.id} />
                   </div>
                 </div>
@@ -76,7 +61,7 @@ export default function Table({ events, user_id }: { events: any[]; user_id: str
               </tr>
             </thead>
             <tbody className="bg-white dark:bg-gray-800">
-              {filteredEvents?.map((event) => (
+              {events.map((event) => (
                 <tr
                   key={event.id}
                   className={`w-full border-b py-3 text-sm ${
@@ -94,12 +79,10 @@ export default function Table({ events, user_id }: { events: any[]; user_id: str
                       <p>{event.name}</p>
                     </div>
                   </td>
-                  <td className="whitespace-nowrap px-3 py-3">{formatDateToLocal(event.date)}</td>
+                  <td className="whitespace-nowrap px-3 py-3">{event.date ?? '—'}</td>
                   <td className="whitespace-nowrap py-3 pl-6 pr-3">
                     <div className="flex justify-end gap-3">
-                      {eventIsReportable(event) && (
-                        <ReportOnEvent event_id={event.id} user_id={user_id} />
-                      )}
+                      {event.canReport && <ReportOnEvent event_id={event.id} user_id={userId} />}
                       <GoToEvent id={event.id} />
                     </div>
                   </td>
