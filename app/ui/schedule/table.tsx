@@ -1,16 +1,10 @@
 import { Effect, Result } from 'effect';
-import { loadSchedule } from '@/app/lib/schedule';
+import { loadSchedule, type ScheduleView } from '@/app/lib/schedule';
 import { eventIsReportable } from '@/app/lib/utils';
 import { GoToEvent, ReportOnEvent } from '../events/buttons';
 
-export default async function Table({
-  userId,
-  includePast,
-}: {
-  userId: string;
-  includePast: boolean;
-}) {
-  const result = await Effect.runPromise(loadSchedule(userId, includePast).pipe(Effect.result));
+export default async function Table({ userId, view }: { userId: string; view: ScheduleView }) {
+  const result = await Effect.runPromise(loadSchedule(userId, view).pipe(Effect.result));
   if (Result.isFailure(result)) {
     console.error('Schedule could not load:', result.failure);
     return <p role="alert">Schemat kunde inte laddas. Ladda om sidan för att försöka igen.</p>;
@@ -27,7 +21,7 @@ export default async function Table({
   });
 
   if (events.length === 0) {
-    return <p>{includePast ? 'Inga event hittades.' : 'Inga kommande event.'}</p>;
+    return <p>{view === 'all' ? 'Inga event hittades.' : 'Inga kommande event.'}</p>;
   }
 
   return (

@@ -104,13 +104,13 @@ function streckaAccountResponse({ params }) {
 }
 
 function scheduleResponse({ params }) {
-  const [userId, includePast] = params;
+  const [userId, view] = params;
   assert.equal(userId, member.id);
-  assert.ok(['true', 'false'].includes(includePast));
+  assert.ok(['upcoming', 'all'].includes(view));
   const rows = [
     ['00000000-0000-4000-8000-000000000011', 'Fixture Upcoming Shift', '2099-12-01', '4', '18:00'],
   ];
-  if (includePast === 'true') {
+  if (view === 'all') {
     rows.push([
       '00000000-0000-4000-8000-000000000012',
       'Fixture Past Shift',

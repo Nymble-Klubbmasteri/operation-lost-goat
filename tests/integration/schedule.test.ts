@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import vm from 'node:vm';
 import * as effect from 'effect';
 import ts from 'typescript';
+import type { ScheduleView } from '../../app/lib/schedule';
 import { postgresFixture } from './postgres.ts';
 
 function compile(path: string) {
@@ -20,10 +21,7 @@ vm.runInNewContext(compile('app/lib/calendar-date.ts'), {
 const source = compile('app/lib/schedule.ts');
 
 function readSchedule(
-  sql: (
-    parts: TemplateStringsArray,
-    ...values: (string | boolean)[]
-  ) => Promise<{ rows: unknown[] }>,
+  sql: (parts: TemplateStringsArray, ...values: string[]) => Promise<{ rows: unknown[] }>,
 ) {
   const exports = {} as typeof import('../../app/lib/schedule');
   vm.runInNewContext(source, {
@@ -36,8 +34,8 @@ function readSchedule(
       throw new Error(`Unexpected dependency: ${name}`);
     },
   });
-  return (userId: string, includePast: boolean, now: Date) =>
-    effect.Effect.runPromise(exports.loadSchedule(userId, includePast, now));
+  return (userId: string, view: ScheduleView, now: Date) =>
+    effect.Effect.runPromise(exports.loadSchedule(userId, view, now));
 }
 
 const member = '00000000-0000-4000-8000-000000000001';
@@ -70,7 +68,7 @@ const schedule = readSchedule(async (parts, ...values) => {
 
 test('one default read returns only the member’s upcoming shifts, including today in Stockholm', async () => {
   const before = reads;
-  const summer = await schedule(member, false, new Date('2026-07-14T22:30:00Z'));
+  const summer = await schedule(member, 'upcoming', new Date('2026-07-14T22:30:00Z'));
   assert.equal(reads - before, 1);
   assert.deepEqual(
     Array.from(summer, ({ id }) => id),
@@ -83,7 +81,7 @@ test('one default read returns only the member’s upcoming shifts, including to
     type: 4,
     start_work_time: '18:00',
   });
-  const winter = await schedule(member, false, new Date('2026-12-05T23:30:00Z'));
+  const winter = await schedule(member, 'upcoming', new Date('2026-12-05T23:30:00Z'));
   assert.deepEqual(
     Array.from(winter, ({ id }) => id),
     [shiftId(18)],
@@ -92,17 +90,17 @@ test('one default read returns only the member’s upcoming shifts, including to
 
 test('requesting history keeps upcoming shifts and includes only the signed-in member’s past shifts', async () => {
   const now = new Date('2026-07-14T22:30:00Z');
-  const all = await schedule(member, true, now);
+  const all = await schedule(member, 'all', now);
   assert.deepEqual(
     Array.from(all, ({ id }) => id),
     [16, 18, 17, 12, 13, 11, 10].map(shiftId),
   );
   assert.equal(all[0]?.date, null);
   assert.deepEqual(
-    Array.from(await schedule(other, true, now), ({ id }) => id),
+    Array.from(await schedule(other, 'all', now), ({ id }) => id),
     [shiftId(14)],
   );
-  assert.deepEqual(Array.from(await schedule(shiftId(999), true, now)), []);
+  assert.deepEqual(Array.from(await schedule(shiftId(999), 'all', now)), []);
 });
 
 test('invalid schedule rows and query failures keep a typed cause', async () => {
@@ -111,7 +109,7 @@ test('invalid schedule rows and query failures keep a typed cause', async () => 
   await assert.rejects(
     readSchedule(async () => {
       throw cause;
-    })(member, false, now),
+    })(member, 'upcoming', now),
     (error) => {
       assert.ok(error instanceof Error && '_tag' in error);
       assert.equal(error._tag, 'ScheduleReadError');
@@ -119,11 +117,14 @@ test('invalid schedule rows and query failures keep a typed cause', async () => 
       return true;
     },
   );
-  await assert.rejects(readSchedule(async () => ({ rows: [{}] }))(member, false, now), (error) => {
-    assert.ok(error instanceof Error && '_tag' in error);
-    assert.equal(error._tag, 'ScheduleReadError');
-    assert.ok(error.cause instanceof Error && '_tag' in error.cause);
-    assert.equal(error.cause._tag, 'SchemaError');
-    return true;
-  });
+  await assert.rejects(
+    readSchedule(async () => ({ rows: [{}] }))(member, 'upcoming', now),
+    (error) => {
+      assert.ok(error instanceof Error && '_tag' in error);
+      assert.equal(error._tag, 'ScheduleReadError');
+      assert.ok(error.cause instanceof Error && '_tag' in error.cause);
+      assert.equal(error.cause._tag, 'SchemaError');
+      return true;
+    },
+  );
 });

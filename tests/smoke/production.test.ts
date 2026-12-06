@@ -153,9 +153,17 @@ test(
     const scheduleHtml = await schedule.text();
     assert.match(scheduleHtml, /Fixture Upcoming Shift/);
     assert.doesNotMatch(scheduleHtml, /Fixture Past Shift|\/report\//);
-    assert.match(scheduleHtml, /href="\/dashboard\/schedule\?history=1"[^>]*>Visa tidigare event/);
+    assert.match(scheduleHtml, /href="\/dashboard\/schedule\?view=all"[^>]*>Visa tidigare event/);
 
-    const history = await request('/dashboard/schedule?history=1');
+    for (const search of ['view=invalid', 'view=all&view=upcoming']) {
+      const fallbackSchedule = await request(`/dashboard/schedule?${search}`);
+      assert.equal(fallbackSchedule.status, 200);
+      const fallbackHtml = await fallbackSchedule.text();
+      assert.match(fallbackHtml, /Fixture Upcoming Shift/);
+      assert.doesNotMatch(fallbackHtml, /Fixture Past Shift/);
+    }
+
+    const history = await request('/dashboard/schedule?view=all');
     assert.equal(history.status, 200);
     const historyHtml = await history.text();
     assert.match(historyHtml, /Fixture Upcoming Shift/);

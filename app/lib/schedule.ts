@@ -3,6 +3,8 @@ import { Data, Effect, Schema } from 'effect';
 import { unstable_noStore as noStore } from 'next/cache';
 import { CalendarDate } from './calendar-date';
 
+export type ScheduleView = 'upcoming' | 'all';
+
 const ScheduleEvent = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
@@ -16,7 +18,7 @@ class ScheduleReadError extends Data.TaggedError('ScheduleReadError')<{ cause: u
 
 export const loadSchedule = Effect.fn('loadSchedule')(function* (
   userId: string,
-  includePast: boolean,
+  view: ScheduleView,
   now = new Date(),
 ) {
   noStore();
@@ -26,7 +28,7 @@ export const loadSchedule = Effect.fn('loadSchedule')(function* (
       SELECT id, name, to_char(events.date, 'YYYY-MM-DD') AS date, type, start_work_time
       FROM events
       WHERE ${userId} = ANY(workers)
-        AND (${includePast}::boolean
+        AND (${view}::text = 'all'
           OR events.date >= (${now.toISOString()}::timestamptz AT TIME ZONE 'Europe/Stockholm')::date)
       ORDER BY events.date DESC, id
     `,
