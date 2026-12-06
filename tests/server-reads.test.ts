@@ -10,7 +10,11 @@ function load<Exports>(source: string, dependencies: Record<string, unknown>) {
   const exports = {} as Exports;
   vm.runInNewContext(
     ts.transpileModule(source, {
-      compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        jsx: ts.JsxEmit.ReactJSX,
+        target: ts.ScriptTarget.ES2022,
+      },
     }).outputText,
     {
       exports,
@@ -25,22 +29,21 @@ function load<Exports>(source: string, dependencies: Record<string, unknown>) {
   return exports;
 }
 
-function namesLookup(
-  query: (statement: string, values: unknown[]) => Promise<{ rows: unknown[] }>,
+function readRoster(
+  sql: (parts: TemplateStringsArray, ...values: string[]) => Promise<{ rows: unknown[] }>,
 ) {
-  const source = readFileSync('app/lib/data.ts', 'utf8');
-  const start = source.indexOf('export async function fetchUserNamesByIDs(');
-  const end = source.indexOf('\nexport ', start + 1);
-  return load<typeof import('../app/lib/data')>(
-    `import { sql } from 'db'; import { noStore } from 'cache';\n${source.slice(start, end)}`,
-    { db: { sql: { query } }, cache: { noStore() {} } },
-  ).fetchUserNamesByIDs;
+  const { loadEventRoster } = load<typeof import('../app/lib/event-roster')>(
+    readFileSync('app/lib/event-roster.ts', 'utf8'),
+    { effect, '@vercel/postgres': { sql }, 'next/cache': { unstable_noStore() {} } },
+  );
+  return (workers: readonly string[], reserves: readonly string[]) =>
+    effect.Effect.runPromise(loadEventRoster(workers, reserves));
 }
 
-test('event names use one bound query and preserve order, duplicates and missing-user behavior', async () => {
-  const calls: { statement: string; values: unknown[] }[] = [];
-  const lookup = namesLookup(async (statement, values) => {
-    calls.push({ statement, values });
+test('both event rosters share one bound query and keep their order and duplicates', async () => {
+  const calls: string[][] = [];
+  const lookup = readRoster(async (_parts, ...values) => {
+    calls.push(values);
     return {
       rows: [
         { id: 'b', name: 'Bea', nickname: 'B', email: 'private' },
@@ -48,31 +51,36 @@ test('event names use one bound query and preserve order, duplicates and missing
       ],
     };
   });
-  const ids = ['a', 'missing', 'b', 'a'];
-  const result = await lookup(ids);
-  assert.equal(calls.length, 1);
-  assert.match(
-    calls[0].statement,
-    /SELECT id, name, nickname FROM users WHERE id = ANY\(\$1::uuid\[\]\)/,
-  );
-  assert.equal(calls[0].values[0], ids);
-  assert.deepEqual(JSON.parse(JSON.stringify(result)), [
-    { name: 'Alex', nickname: null },
-    { name: 'Bea', nickname: 'B' },
-    { name: 'Alex', nickname: null },
-  ]);
+  const alex = { name: 'Alex', nickname: null };
+  const bea = { name: 'Bea', nickname: 'B' };
+  const result = await lookup(['a', 'missing', 'b', 'a'], ['b', 'a']);
+  assert.deepEqual(calls, [['a,missing,b']]);
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), {
+    workers: [alex, bea, alex],
+    reserves: [bea, alex],
+  });
 });
 
-test('empty event rosters skip the database and lookup failures retain the empty fallback', async () => {
+test('empty rosters skip the database and failures carry a typed cause', async () => {
   let calls = 0;
-  const lookup = namesLookup(async () => {
+  const cause = new Error('Database unavailable');
+  const lookup = readRoster(async () => {
     calls++;
-    throw new Error('Database unavailable');
+    throw cause;
   });
-  assert.equal((await lookup([])).length, 0);
+  const empty = await lookup([], []);
+  assert.equal(empty.workers.length, 0);
+  assert.equal(empty.reserves.length, 0);
   assert.equal(calls, 0);
-  assert.equal((await lookup(['a'])).length, 0);
+  await assert.rejects(lookup([], ['a']), (error) => {
+    assert.ok(error instanceof Error && '_tag' in error);
+    assert.equal(error._tag, 'EventRosterReadError');
+    assert.equal(error.cause, cause);
+    return true;
+  });
   assert.equal(calls, 1);
+  const malformed = readRoster(async () => ({ rows: [{ id: 'a', name: null }] }));
+  await assert.rejects(malformed(['a'], []), { _tag: 'EventRosterReadError' });
 });
 
 // Keep reads unresolved: a sequential await cannot start the remaining reads and fails these checks.
@@ -119,12 +127,17 @@ test('a leaderboard read failure renders a message within the leaderboard panel'
   );
 });
 
-test('event worker, reserve and picklist reads start together', async () => {
-  const h = deferredReads({ fetchUserNamesByIDs: [], fetchPicklist: [] });
+test('the event starts its combined roster and picklist reads together', async () => {
+  const h = deferredReads({ loadEventRoster: { workers: [], reserves: [] }, fetchPicklist: [] });
   const component = load<{ default: (props: Record<string, unknown>) => Promise<unknown> }>(
     readFileSync('app/ui/events/see-event.tsx', 'utf8'),
     {
       '@/app/lib/data': h.data,
+      '@/app/lib/event-roster': {
+        loadEventRoster: (...args: unknown[]) =>
+          effect.Effect.promise(() => h.data.loadEventRoster(...args)),
+      },
+      effect,
       'next/link': { default: 'a' },
       '@heroicons/react/24/outline': Object.fromEntries(
         ['UsersIcon', 'CalendarIcon', 'ClockIcon', 'HomeIcon', 'CurrencyDollarIcon'].map((name) => [
@@ -148,11 +161,11 @@ test('event worker, reserve and picklist reads start together', async () => {
   const rendering = component({ event: { id: 'event', workers, reserves }, user_id: 'a' });
   assert.deepEqual(
     h.calls.map(({ name }) => name),
-    ['fetchUserNamesByIDs', 'fetchUserNamesByIDs', 'fetchPicklist'],
+    ['loadEventRoster', 'fetchPicklist'],
   );
   assert.equal(h.calls[0].args[0], workers);
-  assert.equal(h.calls[1].args[0], reserves);
-  assert.equal(h.calls[2].args[0], 'event');
+  assert.equal(h.calls[0].args[1], reserves);
+  assert.equal(h.calls[1].args[0], 'event');
   h.release();
   assert.ok(await rendering);
 });
