@@ -148,6 +148,24 @@ test(
     assert.equal(catalogue.status, 200);
     assert.match(await catalogue.text(), /Fixture Soda/);
 
+    const schedule = await request('/dashboard/schedule');
+    assert.equal(schedule.status, 200);
+    const scheduleHtml = await schedule.text();
+    assert.match(scheduleHtml, /Fixture Upcoming Shift/);
+    assert.doesNotMatch(scheduleHtml, /Fixture Past Shift|\/report\//);
+    assert.match(scheduleHtml, /href="\/dashboard\/schedule\?history=1"[^>]*>Visa tidigare event/);
+
+    const history = await request('/dashboard/schedule?history=1');
+    assert.equal(history.status, 200);
+    const historyHtml = await history.text();
+    assert.match(historyHtml, /Fixture Upcoming Shift/);
+    assert.match(historyHtml, /Fixture Past Shift/);
+    assert.match(
+      historyHtml,
+      /href="\/dashboard\/events\/00000000-0000-4000-8000-000000000012\/report\//,
+    );
+    assert.match(historyHtml, /href="\/dashboard\/schedule"[^>]*>Dölj tidigare event/);
+
     const profile = await request('/dashboard/profile');
     assert.equal(profile.status, 200);
     const profileHtml = await profile.text();
