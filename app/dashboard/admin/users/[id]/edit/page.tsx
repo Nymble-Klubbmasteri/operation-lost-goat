@@ -5,6 +5,7 @@ import { notFound } from 'next/navigation';
 import { Metadata } from 'next';
 import { auth } from '@/auth';
 import { lusitana } from '@/app/ui/fonts';
+import { AdjustBalanceButton } from '@/app/ui/admin/accounting/buttons';
 
 export const metadata: Metadata = {
   title: 'User',
@@ -42,6 +43,10 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
           },
         ]}
       />
+      <div className="mb-4 flex items-center gap-3">
+        <p>Saldo: {user.balance} kr</p>
+        <AdjustBalanceButton userId={user.id} />
+      </div>
       <Form user={user} />
     </main>
   );

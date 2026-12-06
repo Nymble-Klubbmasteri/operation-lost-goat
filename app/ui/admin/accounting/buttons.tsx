@@ -47,6 +47,7 @@ export function AdjustBalanceButton({ userId }: { userId: string }) {
             <h2 className="text-lg font-semibold">Justera Saldo</h2>
             <input
               type="number"
+              aria-label="Belopp i kronor"
               className="border border-gray-300 bg-white p-2 text-gray-900 placeholder:text-gray-500 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100 dark:placeholder:text-gray-400"
               placeholder="Belopp"
               value={amount}

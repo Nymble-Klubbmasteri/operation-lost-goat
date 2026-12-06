@@ -13,7 +13,6 @@ import Link from 'next/link';
 import { Button } from '@/app/ui/button';
 import { createUser, updateUser } from '@/app/lib/actions';
 import { useActionState } from 'react';
-import { AdjustBalanceButton } from '@/app/ui/admin/accounting/buttons';
 
 export default function Form({ user }: { user: UserForm | null }) {
   const initialState = { message: '', errors: {} };
@@ -136,12 +135,7 @@ export default function Form({ user }: { user: UserForm | null }) {
           </div>
         </div>
 
-        {user ? (
-          <div className="mb-4 flex items-center gap-3">
-            <p>Saldo: {user.balance} kr</p>
-            <AdjustBalanceButton userId={user.id} />
-          </div>
-        ) : (
+        {!user && (
           <div className="mb-4">
             <label htmlFor="balance" className="mb-2 block text-sm font-medium">
               Sätt saldo
