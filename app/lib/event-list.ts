@@ -1,7 +1,6 @@
 import { sql } from '@vercel/postgres';
 import { Data, Effect, Schema } from 'effect';
 import { unstable_noStore as noStore } from 'next/cache';
-import type { EventsTable } from './definitions';
 import { canViewRestrictedEvents } from './event-visibility';
 
 const PAGE_SIZE = 7;
@@ -21,38 +20,26 @@ const EventSearch = Schema.Struct({
 const decodeEventSearch = Schema.decodeUnknownEffect(EventSearch);
 
 // PostgreSQL returns COUNT(*) as an int8 string. Some drivers decode it to a number.
-const EventCount = Schema.Struct({
-  count: Schema.Union([
-    Schema.Int,
-    Schema.String.check(Schema.isPattern(/^\d+$/)).pipe(Schema.decodeTo(Schema.NumberFromString)),
-  ]).check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0)),
+const PageNumber = Schema.Union([
+  Schema.Int,
+  Schema.String.check(Schema.isPattern(/^\d+$/)).pipe(Schema.decodeTo(Schema.NumberFromString)),
+]).check(Schema.isInt());
+const EventPage = Schema.Struct({
+  current_page: PageNumber.check(Schema.isGreaterThanOrEqualTo(1)),
+  total_pages: PageNumber.check(Schema.isGreaterThanOrEqualTo(0)),
 });
-const decodeCount = Schema.decodeUnknownEffect(EventCount);
+const decodeEventPage = Schema.decodeUnknownEffect(EventPage);
 
-class EventListReadError extends Data.TaggedError('EventListReadError')<{
-  step: 'count' | 'rows';
-  cause: unknown;
-}> {}
-
-// Count and rows must use the same search, date cutoff and role visibility.
-const visibleEventsWhere = `
-  events.name ILIKE $1
-  AND events.date > $2
-  AND ($3::boolean OR events.type IS DISTINCT FROM 3)
-`;
-
-const countVisibleEvents = Effect.fn('countVisibleEvents')(function* (
-  filters: [string, string, boolean],
-) {
-  const toReadError = (cause: unknown) => new EventListReadError({ step: 'count', cause });
-  const result = yield* Effect.tryPromise({
-    try: () =>
-      sql.query(`SELECT COUNT(*) AS count FROM events WHERE ${visibleEventsWhere}`, filters),
-    catch: toReadError,
-  });
-  const { count } = yield* decodeCount(result.rows[0]).pipe(Effect.mapError(toReadError));
-  return count;
+const VisibleEvent = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  date: Schema.Date,
+  type: Schema.NullOr(Schema.Int),
 });
+export type VisibleEvent = typeof VisibleEvent.Type;
+const decodeVisibleEvents = Schema.decodeUnknownEffect(Schema.Array(VisibleEvent));
+
+class EventListReadError extends Data.TaggedError('EventListReadError')<{ cause: unknown }> {}
 
 export const loadVisibleEvents = Effect.fn('loadVisibleEvents')(function* (
   search: URLSearchParams,
@@ -68,30 +55,39 @@ export const loadVisibleEvents = Effect.fn('loadVisibleEvents')(function* (
   const view = { query, sort, order };
   if (!role) return { ...view, events: [], currentPage: 1, totalPages: 0 };
 
-  const filters: [string, string, boolean] = [
-    `%${query}%`,
-    new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
-    canViewRestrictedEvents(role),
-  ];
-  const count = yield* countVisibleEvents(filters);
-  const totalPages = Math.ceil(count / PAGE_SIZE);
-  if (totalPages === 0) return { ...view, events: [], currentPage: 1, totalPages };
-
-  const currentPage = Math.min(page, totalPages);
-  // Only these literal identifiers and directions can enter the SQL string.
-  const column = sort === 'name' ? 'events.name' : 'events.date';
+  const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  const column = sort === 'name' ? 'name' : 'date';
   const direction = order === 'DESC' ? 'DESC' : 'ASC';
+  const readError = (cause: unknown) => new EventListReadError({ cause });
   const result = yield* Effect.tryPromise({
     try: () =>
-      sql.query<EventsTable>(
-        `SELECT events.id, events.name, events.date, events.type
-         FROM events
-         WHERE ${visibleEventsWhere}
-         ORDER BY ${column} ${direction}, events.id ASC
-         LIMIT $4 OFFSET $5`,
-        [...filters, PAGE_SIZE, (currentPage - 1) * PAGE_SIZE],
+      sql.query(
+        `WITH matching AS NOT MATERIALIZED (
+           SELECT id, name, date, type FROM events
+           WHERE name ILIKE $1 AND date > $2 AND ($3::boolean OR type IS DISTINCT FROM 3)
+         ), page_count AS (
+           SELECT (COUNT(*) + $5::integer - 1) / $5::integer AS total_pages FROM matching
+         ), bounds AS (
+           SELECT total_pages, LEAST($4::bigint, GREATEST(1, total_pages)) AS current_page
+           FROM page_count
+         ), page_events AS (
+           SELECT id, name, date, type FROM matching ORDER BY ${column} ${direction}, id ASC
+           LIMIT $5 OFFSET (SELECT (current_page - 1) * $5 FROM bounds)
+         )
+         SELECT bounds.current_page, bounds.total_pages, page_events.*
+         FROM bounds LEFT JOIN page_events ON TRUE
+         ORDER BY page_events.${column} ${direction}, page_events.id ASC`,
+        [`%${query}%`, cutoff, canViewRestrictedEvents(role), page, PAGE_SIZE],
       ),
-    catch: (cause) => new EventListReadError({ step: 'rows', cause }),
+    catch: readError,
   });
-  return { ...view, events: result.rows, currentPage, totalPages };
+
+  const { current_page: currentPage, total_pages: totalPages } = yield* decodeEventPage(
+    result.rows[0],
+  ).pipe(Effect.mapError(readError));
+  const events =
+    totalPages === 0
+      ? []
+      : yield* decodeVisibleEvents(result.rows).pipe(Effect.mapError(readError));
+  return { ...view, events, currentPage, totalPages };
 });
