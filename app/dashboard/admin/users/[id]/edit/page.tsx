@@ -12,7 +12,6 @@ export const metadata: Metadata = {
 
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const user = await Promise.all([fetchUserById(id)]);
   const session = await auth();
   if (!session?.user.role) {
     return (
@@ -27,6 +26,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
     return <h1 className={`${lusitana.className} mb-4 text-xl md:text-2xl`}>Du har inget id!</h1>;
   }
 
+  const user = await fetchUserById(id);
   if (!user) {
     notFound();
   }
@@ -42,7 +42,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
           },
         ]}
       />
-      <Form user={user[0]} admin_id={session.user.id} />
+      <Form user={user} />
     </main>
   );
 }

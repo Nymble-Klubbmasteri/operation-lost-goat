@@ -13,10 +13,11 @@ import Link from 'next/link';
 import { Button } from '@/app/ui/button';
 import { createUser, updateUser } from '@/app/lib/actions';
 import { useActionState } from 'react';
+import { AdjustBalanceButton } from '@/app/ui/admin/accounting/buttons';
 
-export default function Form({ user, admin_id }: { user: UserForm | null; admin_id: string }) {
+export default function Form({ user }: { user: UserForm | null }) {
   const initialState = { message: '', errors: {} };
-  const updateUserWithId = user ? updateUser.bind(null, user.id, admin_id) : createUser;
+  const updateUserWithId = user ? updateUser.bind(null, user.id) : createUser;
   const [state, dispatch] = useActionState(updateUserWithId, initialState);
 
   return (
@@ -135,26 +136,32 @@ export default function Form({ user, admin_id }: { user: UserForm | null; admin_
           </div>
         </div>
 
-        {/* User Balance */}
-        <div className="mb-4">
-          <label htmlFor="balance" className="mb-2 block text-sm font-medium">
-            Sätt saldo
-          </label>
-          <div className="relative mt-2 rounded-md">
-            <div className="relative">
-              <input
-                id="balance"
-                name="balance"
-                type="number"
-                defaultValue={user ? user.balance : 0}
-                placeholder="Ange saldo..."
-                className="peer block w-full rounded-md border border-gray-200 bg-white py-2 pl-10 text-sm text-gray-900 outline-2 placeholder:text-gray-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:placeholder:text-gray-400"
-                required
-              />
-              <CurrencyDollarIcon className="pointer-events-none absolute left-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-gray-500 peer-focus:text-gray-900 dark:text-gray-400 dark:peer-focus:text-gray-100" />
+        {user ? (
+          <div className="mb-4 flex items-center gap-3">
+            <p>Saldo: {user.balance} kr</p>
+            <AdjustBalanceButton userId={user.id} />
+          </div>
+        ) : (
+          <div className="mb-4">
+            <label htmlFor="balance" className="mb-2 block text-sm font-medium">
+              Sätt saldo
+            </label>
+            <div className="relative mt-2 rounded-md">
+              <div className="relative">
+                <input
+                  id="balance"
+                  name="balance"
+                  type="number"
+                  defaultValue={0}
+                  placeholder="Ange saldo..."
+                  className="peer block w-full rounded-md border border-gray-200 bg-white py-2 pl-10 text-sm text-gray-900 outline-2 placeholder:text-gray-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:placeholder:text-gray-400"
+                  required
+                />
+                <CurrencyDollarIcon className="pointer-events-none absolute left-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-gray-500 peer-focus:text-gray-900 dark:text-gray-400 dark:peer-focus:text-gray-100" />
+              </div>
             </div>
           </div>
-        </div>
+        )}
 
         {/* User Priority */}
         <div className="mb-4">

@@ -5,12 +5,11 @@ import { sql } from '@vercel/postgres';
 import { z } from 'zod';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { signIn } from '@/auth';
+import { auth, signIn } from '@/auth';
 import { AuthError } from 'next-auth';
 import bcrypt from 'bcrypt';
 import { getGCSClient } from './gcs';
 import sharp from 'sharp';
-import { Streck, User } from './definitions';
 import { saveEvent, type EventEditorState } from './event-editor';
 
 const bucketName = process.env.GCS_BUCKET_NAME!;
@@ -304,17 +303,14 @@ export async function updatePicklistItem(
   redirect(`/dashboard/admin/events/${event_id}/picklist`);
 }
 
-const UpdateUser = UserFormSchema.omit({ id: true, likes: true, dislikes: true });
-export async function updateUser(
-  id: string,
-  admin_id: string,
-  prevState: UserState,
-  formData: FormData,
-) {
+const UpdateUser = UserFormSchema.omit({ id: true, balance: true, likes: true, dislikes: true });
+
+export async function updateUser(id: string, _: UserState, formData: FormData) {
+  const actor = (await auth())?.user.id;
+  if (!actor) redirect('/dashboard');
   const validatedFields = UpdateUser.safeParse({
     name: formData.get('name'),
     email: formData.get('email'),
-    balance: formData.get('balance'),
     password: formData.get('password'),
     role: formData.get('role'),
     admin: formData.get('admin'),
@@ -325,114 +321,30 @@ export async function updateUser(
   });
 
   if (!validatedFields.success) {
-    console.error('Errors:', z.flattenError(validatedFields.error).fieldErrors);
-    console.error('Balance type: ', typeof formData.get('balance'));
     return {
       errors: z.flattenError(validatedFields.error).fieldErrors,
       message: 'Missing Fields. Failed to update user.',
     };
   }
 
-  var { name, email, balance, password, role, admin, nickname, title, priority, food_pref } =
+  const { name, email, password, role, admin, nickname, title, priority, food_pref } =
     validatedFields.data;
-  email = email.toLowerCase();
-  if (priority) {
-  } else {
-    priority = 10;
-  }
-
-  // try {
-  //   let r = await sql`
-  //   ALTER TABLE users
-  //   ADD food_pref TEXT
-  //   `;
-  //   console.log("add users: ", r);
-
-  //   let r2 = await sql`
-  //     SELECT
-  //       *
-  //     FROM
-  //       users
-  //     WHERE
-  //       name ILIKE "David Schalin"
-  //   `;
-  //   console.log("r2: ", r2.rows[0]);
-  // } catch (error) {
-  //   console.error("ERROR: ", error);
-  // }
-
-  // Log balance updates:
   try {
-    let res;
-
-    // Run ONCE
-    // res = await sql`
-    // DROP TABLE IF EXISTS logs
-    // `;
-    // await sql`CREATE EXTENSION IF NOT EXISTS "uuid-ossp"`;
-
-    // res = await sql`
-    // CREATE TABLE IF NOT EXISTS logs(
-    //   id UUID DEFAULT uuid_generate_v4() PRIMARY KEY,
-    //   user_id UUID NOT NULL,
-    //   type TEXT,
-    //   value TEXT,
-    //   time DATE DEFAULT NOW(),
-    //   admin_id UUID NOT NULL
-    // );
-    // `;
-
-    // Actual code:
-    res = await sql<User>`
-    SELECT *
-    FROM users
-    WHERE id = ${id}
+    const hashedPassword = password.length >= 6 ? await bcrypt.hash(password, 10) : null;
+    const updated = await sql`
+      UPDATE users SET name = ${name}, email = ${email.toLowerCase()},
+        password = COALESCE(${hashedPassword}::text, password), role = ${role}, admin = ${admin},
+        nickname = ${nickname}, title = ${title}, priority = ${priority || 10}, food_pref = ${food_pref}
+      WHERE id = ${id}
+        AND EXISTS (SELECT 1 FROM users a WHERE a.id = ${actor} AND a.admin COLLATE "C" = 'Yes')
+      RETURNING id
     `;
-    if ((res.rows[0].balance as unknown as number) != balance) {
-      const diff = balance - (res.rows[0].balance as unknown as number);
-
-      await sql`
-      INSERT INTO logs(
-        user_id,
-        type,
-        value,
-        admin_id
-      )
-      VALUES(
-        ${id},
-        'balance_change',
-        ${diff},
-        ${admin_id}
-      )
-      `;
+    if (!updated.rows[0]) {
+      return { message: 'Användaren kunde inte sparas. Kontrollera din behörighet.' };
     }
   } catch (error) {
-    console.error('Error fetching user balance for accounting purposes:', error);
-  }
-
-  if (password.length >= 6) {
-    const hashedPassword = await bcrypt.hash(password, 10);
-    try {
-      await sql`
-        UPDATE users
-        SET name = ${name}, email = ${email}, balance = ${balance}, password = ${hashedPassword}, role = ${role}, admin = ${admin}, nickname = ${nickname}, title = ${title}, priority = ${priority}, food_pref = ${food_pref}
-        WHERE id = ${id} 
-      `;
-    } catch (error) {
-      console.error('Update user error 1: ', error);
-      return { message: 'Database Error: Failed to Update User' };
-    }
-  } else {
-    try {
-      await sql`
-        UPDATE users
-        SET name = ${name}, email = ${email}, balance = ${balance}, role = ${role}, admin = ${admin}, nickname = ${nickname}, title = ${title}, priority = ${priority}, food_pref = ${food_pref}
-        WHERE id = ${id}
-      `;
-    } catch (error) {
-      console.error('Update user error 2: ', error);
-      return { message: 'Database Error: Failed to Update User' };
-    }
+    console.error('Update user error:', error);
+    return { message: 'Database Error: Failed to Update User' };
   }
 
   revalidatePath('/dashboard/admin/users');
@@ -738,108 +650,4 @@ export async function updateSetting(key: string, value: string) {
   `;
   revalidatePath('/dashboard/admin/administration');
   redirect('/dashboard/admin/administration');
-}
-
-export async function resetStrecklistaPermanent() {
-  //scaaaaarrryyyyy
-  try {
-    await sql`DROP TABLE IF EXISTS streck`;
-    await sql`DROP TABLE IF EXISTS logs`;
-    await sql`CREATE EXTENSION IF NOT EXISTS "uuid-ossp"`;
-
-    // create the "streck" table if it doesnt exist
-    await sql`
-      CREATE TABLE IF NOT EXISTS streck (
-        id UUID DEFAULT uuid_generate_v4() PRIMARY KEY,
-        user_id UUID NOT NULL,
-        time DATE DEFAULT NOW(),
-        num_streck INT,
-        amount INT
-      )
-    `;
-    await sql`
-      UPDATE users
-      SET
-        balance = 0
-    `;
-
-    await sql`
-    CREATE TABLE IF NOT EXISTS logs(
-      id UUID DEFAULT uuid_generate_v4() PRIMARY KEY,
-      user_id UUID NOT NULL,
-      admin_id UUID NOT NULL,
-      type TEXT,
-      value TEXT,
-      time DATE DEFAULT NOW()
-    );
-    `;
-  } catch (error) {
-    console.error('error when reseting strecklista:', error);
-  }
-}
-
-export async function updateBalance(user_id: string, admin_id: string, diff: string) {
-  try {
-    let res = await sql`
-      SELECT
-        balance
-      FROM
-        users
-      WHERE
-        id = ${user_id}
-    `;
-    let old_balance = Number(res.rows[0].balance);
-    let difff = Number(diff);
-    let new_balance = old_balance + difff;
-    await sql`
-      UPDATE
-        users
-      SET
-        balance = ${new_balance}
-      WHERE
-        id = ${user_id}
-    `;
-
-    await sql`
-    INSERT INTO logs(
-      user_id,
-      type,
-      value,
-      admin_id
-    )
-    VALUES(
-      ${user_id},
-      'balance_change',
-      ${diff},
-      ${admin_id}
-    )
-    `;
-  } catch (error) {
-    console.error('Error updating balance of user with id:', user_id, 'error:', error);
-  }
-}
-
-export async function removeStreck(streck_id: string, user_id: string) {
-  try {
-    let streck = await sql<Streck>`
-    SELECT *
-    FROM streck
-    WHERE id = ${streck_id}
-    `;
-
-    const amount = streck.rows[0].amount;
-    const user_id = streck.rows[0].user_id;
-    await sql`
-    UPDATE users
-    SET balance = balance + ${amount} 
-    WHERE id = ${user_id}`;
-
-    await sql`
-    DELETE FROM streck WHERE id = ${streck_id}
-    `;
-  } catch (error) {
-    console.error('Error removing streck with id:', streck_id, 'error:', error);
-  }
-
-  revalidatePath(`/dashboard/admin/listan/${user_id}`);
 }

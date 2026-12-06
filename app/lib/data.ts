@@ -493,6 +493,7 @@ export async function fetchUserStrecks(id: string) {
       FROM streck
       WHERE
         streck.user_id = ${id}
+        AND (num_streck IS DISTINCT FROM 0 OR amount IS DISTINCT FROM 0)
     `;
 
     return result.rows;
@@ -516,21 +517,6 @@ export async function fetchUserLogs(id: string) {
   } catch (error) {
     console.error("Database All User's Logs Fetching Error:", error);
     throw new Error('Failed to fetch users logs');
-  }
-}
-
-export async function fetchAllStreck() {
-  noStore();
-  try {
-    const result = await sql`
-      SELECT *
-      FROM streck
-    `;
-
-    return result.rows;
-  } catch (error) {
-    console.error('Database All Streck Fetching Error:', error);
-    throw new Error('Failed to fetch all streck');
   }
 }
 

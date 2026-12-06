@@ -12,7 +12,6 @@ export const metadata: Metadata = {
 
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const user = await fetchUserById(id);
   const session = await auth();
 
   if (!session?.user.role) {
@@ -25,6 +24,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
     return <h1 className={`${lusitana.className} mb-4 text-xl md:text-2xl`}>Du är inte admin!</h1>;
   }
 
+  const user = await fetchUserById(id);
   if (!user) {
     notFound();
   }
@@ -37,7 +37,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
       time: new Date(l.time),
       amount: l.value,
       type: 'Logg',
-      message: l.message || 'Insättning / Ändring',
+      message: l.type === 'streck_refund' ? 'Återbetalning av streck' : 'Insättning / Ändring',
       admin: l.admin_name || 'Okänd admin',
     })),
     ...user_streck.map((s: any) => ({
