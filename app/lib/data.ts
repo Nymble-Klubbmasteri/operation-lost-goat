@@ -520,6 +520,21 @@ export async function fetchUserLogs(id: string) {
   }
 }
 
+export async function fetchAllStreck() {
+  noStore();
+  try {
+    const result = await sql`
+      SELECT *
+      FROM streck
+    `;
+
+    return result.rows;
+  } catch (error) {
+    console.error('Database All Streck Fetching Error:', error);
+    throw new Error('Failed to fetch all streck');
+  }
+}
+
 export async function fetchUsersForDisplay() {
   noStore();
   try {
