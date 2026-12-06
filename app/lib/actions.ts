@@ -11,6 +11,7 @@ import bcrypt from 'bcrypt';
 import { getGCSClient } from './gcs';
 import sharp from 'sharp';
 import { saveEvent, type EventEditorState } from './event-editor';
+import { refundStreck, updateBalance as adjustBalance } from './accounting-actions';
 
 const bucketName = process.env.GCS_BUCKET_NAME!;
 const storage = getGCSClient().bucket(bucketName);
@@ -688,4 +689,15 @@ export async function resetStrecklistaPermanent() {
   } catch (error) {
     console.error('error when reseting strecklista:', error);
   }
+}
+
+export async function updateBalance(userId: string, _adminId: string, diff: string): Promise<void> {
+  // Keep the existing signature. The accounting action reads the actor from the session.
+  const result = await adjustBalance(userId, diff, randomUUID());
+  if (!result.ok) throw new Error(result.message);
+}
+
+export async function removeStreck(streckId: string, userId: string): Promise<void> {
+  const result = await refundStreck(streckId, userId);
+  if (!result.ok) throw new Error(result.message);
 }

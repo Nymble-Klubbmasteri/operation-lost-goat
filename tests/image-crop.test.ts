@@ -165,6 +165,7 @@ function profileSave({ failUpload = false } = {}) {
     './data': {},
     './utils': {},
     './event-editor': {},
+    './accounting-actions': {},
     './gcs': {
       getGCSClient: () => ({
         bucket: () => ({

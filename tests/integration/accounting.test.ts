@@ -54,9 +54,10 @@ function loadActions<T>(path: string, actor: string | null) {
           };
         }
         if (name === 'zod') return { z };
+        if (name === 'node:crypto') return { randomUUID };
+        if (name === './accounting-actions') return actions(actor);
         if (name === './gcs') return { getGCSClient: () => ({ bucket() {} }) };
-        if (['next-auth', 'bcrypt', 'sharp', 'node:crypto', './event-editor'].includes(name))
-          return {};
+        if (['next-auth', 'bcrypt', 'sharp', './event-editor'].includes(name)) return {};
         throw new Error(`Unexpected dependency: ${name}`);
       },
     },
@@ -193,4 +194,21 @@ test('a saved user profile cannot apply the old balance from a stale browser tab
   );
   assert.equal(await auditFor(id), '');
   assert.equal(reads(), 1);
+});
+
+test('the legacy balance and removal exports use the authorized atomic writes', async () => {
+  const id = await member();
+  const purchaseId = randomUUID();
+  await buy(id)(1, purchaseId);
+  const legacy = loadActions<typeof import('../../app/lib/actions')>('app/lib/actions.ts', admin);
+  const nonAdmin = loadActions<typeof import('../../app/lib/actions')>('app/lib/actions.ts', id);
+
+  await assert.rejects(nonAdmin.updateBalance(id, admin, '10'), /behörighet/);
+  await assert.rejects(nonAdmin.removeStreck(purchaseId, id), /behörighet/);
+  assert.equal(await legacy.updateBalance(id, id, '15'), undefined);
+  assert.equal(await legacy.removeStreck(purchaseId, id), undefined);
+  await legacy.removeStreck(purchaseId, id);
+
+  assert.equal(await balanceOf(id), '115');
+  assert.equal(await auditFor(id), `balance_change|15|${admin}\nstreck_refund|20|${admin}`);
 });

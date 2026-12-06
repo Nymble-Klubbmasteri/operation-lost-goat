@@ -76,6 +76,7 @@ const { createEvent, updateEvent } = load<typeof import('../../app/lib/actions')
     'node:crypto': crypto,
     './gcs': { getGCSClient: () => ({ bucket() {} }) },
     './event-editor': editor,
+    './accounting-actions': {},
   },
 );
 
