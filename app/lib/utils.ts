@@ -1,7 +1,7 @@
 import { EventForm } from './definitions';
 
-export const formatDateToLocal = (dateStr: string, locale: string = 'en-SE') => {
-  const date = new Date(dateStr);
+export const formatDateToLocal = (value: string | Date, locale: string = 'en-SE') => {
+  const date = new Date(value);
   const options: Intl.DateTimeFormatOptions = {
     year: 'numeric',
     month: 'numeric',

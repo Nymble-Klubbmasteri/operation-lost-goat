@@ -42,9 +42,7 @@ function eventReader(query: Query) {
   }).loadVisibleEvents;
 }
 
-// Execute the actual count/list queries locally. Only translate PostgreSQL's
-// ILIKE and boolean cast; filtering, ordering, LIMIT and OFFSET run in SQLite.
-// No credentials, external database, or additional test dependency is needed.
+// Translate PostgreSQL syntax so the route tests can run against SQLite.
 function fixture() {
   const db = new DatabaseSync(':memory:');
   db.exec('CREATE TABLE events (id TEXT, name TEXT, date TEXT, type INTEGER)');
@@ -64,10 +62,17 @@ function fixture() {
         .prepare(
           statement
             .replaceAll('ILIKE', 'LIKE')
-            .replaceAll('::boolean', '')
-            .replace(/COUNT\(\*\)(?! AS count)/g, 'COUNT(*) AS count'),
+            .replaceAll('$5::integer', 'CAST($5 AS INTEGER)')
+            .replace(/::(?:boolean|bigint|integer)\b/g, '')
+            .replaceAll('LEAST(', 'MIN(')
+            .replaceAll('GREATEST(', 'MAX(')
+            .replace(/SELECT COUNT\(\*\)(?=\s+FROM)/g, 'SELECT COUNT(*) AS count'),
         )
-        .all(bindings),
+        .all(bindings)
+        .map((row) => ({
+          ...row,
+          date: typeof row.date === 'string' ? new Date(row.date) : row.date,
+        })),
     };
   };
   const sql = (parts: TemplateStringsArray, ...values: QueryValue[]) =>
@@ -98,9 +103,11 @@ test('member pages filter restricted and historical events before LIMIT and coun
         (event) => !event.id.startsWith('private') && !event.id.startsWith('old'),
       ),
     );
-    assert.deepEqual(queries[0].values, queries[1].values.slice(0, 3));
-    const countWhere = queries[0].statement.split('WHERE')[1].trim();
-    assert.equal(queries[1].statement.split('WHERE')[1].split('ORDER BY')[0].trim(), countWhere);
+    assert.equal(queries.length, 2);
+    assert.deepEqual(
+      queries.map(({ values }) => values[3]),
+      [1, 2],
+    );
   } finally {
     db.close();
   }
@@ -180,7 +187,7 @@ test('untrusted search is bound and sort/direction use allowlists', async () => 
     await readEvents("' OR true --", 1, 'Qnekt');
     assert.ok(!queries[0].statement.includes("' OR true --"));
     await readEvents('', 1, 'Qnekt', 'name; DROP TABLE events', 'DESC; DROP TABLE events');
-    assert.match(queries.at(-1)?.statement ?? '', /ORDER BY events.date ASC, events.id ASC/);
+    assert.match(queries.at(-1)?.statement ?? '', /ORDER BY date ASC, id ASC/);
   } finally {
     db.close();
   }
@@ -321,8 +328,9 @@ test('repeated URL parameters use their first value and the page redirects to on
       { message: '/dashboard/events?query=public&page=2&sort=name&order=DESC' },
     );
     assert.equal(queries[0].values[0], '%public%');
-    assert.match(queries[1].statement, /ORDER BY events.name DESC/);
-    assert.equal(queries[1].values.at(-1), 7);
+    assert.match(queries[0].statement, /ORDER BY name DESC/);
+    assert.equal(queries[0].values[3], 2);
+    assert.equal(queries.length, 1);
   } finally {
     db.close();
   }
@@ -355,43 +363,39 @@ test('the event list rejects sessions without a role before querying', async () 
   await assert.rejects(page({ searchParams: Promise.resolve({}) }), /NOT_FOUND/);
 });
 
-for (const step of ['count', 'rows']) {
-  test(`the event list tags a ${step} failure and preserves its cause for the error boundary`, async () => {
-    const cause = new Error('Fixture database failure');
-    const page = eventList(
-      eventReader(async (statement) => {
-        if (step === 'rows' && statement.includes('COUNT(*)')) return { rows: [{ count: '9' }] };
-        throw cause;
-      }),
-    );
-    await assert.rejects(page({ searchParams: Promise.resolve({}) }), (error) => {
-      assert.ok(error instanceof Error && '_tag' in error && 'step' in error);
-      assert.equal(error._tag, 'EventListReadError');
-      assert.equal(error.step, step);
-      assert.equal(error.cause, cause);
-      return true;
-    });
+test('the event list tags a query failure and preserves its cause for the error boundary', async () => {
+  const cause = new Error('Fixture database failure');
+  const page = eventList(
+    eventReader(async () => {
+      throw cause;
+    }),
+  );
+  await assert.rejects(page({ searchParams: Promise.resolve({}) }), (error) => {
+    assert.ok(error instanceof Error && '_tag' in error);
+    assert.equal(error._tag, 'EventListReadError');
+    assert.equal(error.cause, cause);
+    return true;
   });
-}
+});
 
-test('a missing or invalid database count fails before loading the event rows', async () => {
-  for (const countRows of [
+test('missing or malformed page metadata and event rows fail with a typed cause', async () => {
+  for (const rows of [
     [],
-    [{ count: '' }],
-    [{ count: '-1' }],
-    [{ count: '9007199254740992' }],
+    [{ current_page: '0', total_pages: '1' }],
+    [{ current_page: '1', total_pages: '-1' }],
+    [{ current_page: '1', total_pages: '9007199254740992' }],
+    [{ current_page: '1', total_pages: '1', id: 'public', name: 'Public', date: null, type: 1 }],
   ]) {
     let queries = 0;
     const page = eventList(
       eventReader(async () => {
         queries += 1;
-        return { rows: countRows };
+        return { rows };
       }),
     );
     await assert.rejects(page({ searchParams: Promise.resolve({}) }), (error) => {
-      assert.ok(error instanceof Error && '_tag' in error && 'step' in error);
+      assert.ok(error instanceof Error && '_tag' in error);
       assert.equal(error._tag, 'EventListReadError');
-      assert.equal(error.step, 'count');
       assert.ok(error.cause instanceof Error && '_tag' in error.cause);
       assert.equal(error.cause._tag, 'SchemaError');
       return true;
