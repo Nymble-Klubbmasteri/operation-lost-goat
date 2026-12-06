@@ -145,9 +145,12 @@ test('the event starts its combined roster and picklist reads together', async (
           'svg',
         ]),
       ),
-      './buttons': { Remove: 'button', ReportOnEventText: 'button', SignUp: 'button' },
+      './buttons': { ReportOnEventText: 'button' },
+      './registration-button': { default: 'button' },
+      '@/app/lib/event-registration-policy': {
+        eventRegistrationPolicy: () => ({ canJoin: false, canCancel: false }),
+      },
       '@/app/lib/utils': {
-        eventWorkStartDateTime: () => new Date('2100-01-01'),
         formatDateToLocal: () => '1 januari',
         eventTypeToString: () => 'Event',
         eventIsReportable: () => false,

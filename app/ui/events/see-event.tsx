@@ -10,13 +10,10 @@ import {
 } from '@heroicons/react/24/outline';
 import { fetchPicklist } from '@/app/lib/data';
 import { loadEventRoster } from '@/app/lib/event-roster';
-import { Remove, ReportOnEventText, SignUp } from './buttons';
-import {
-  formatDateToLocal,
-  eventTypeToString,
-  eventIsReportable,
-  eventWorkStartDateTime,
-} from '@/app/lib/utils';
+import { ReportOnEventText } from './buttons';
+import RegistrationButton from './registration-button';
+import { eventRegistrationPolicy } from '@/app/lib/event-registration-policy';
+import { formatDateToLocal, eventTypeToString, eventIsReportable } from '@/app/lib/utils';
 import Breadcrumbs from '@/app/ui/breadcrumbs';
 import Table from '../picklist/table';
 
@@ -32,11 +29,10 @@ export default async function SeeEvent({ event, user_id }: { event: EventForm; u
   const { workers, reserves } = Result.isSuccess(roster)
     ? roster.success
     : { workers: [], reserves: [] };
-  const isWorker = workerIds.includes(user_id);
-  const isReserve = reserveIds.includes(user_id);
-
-  const current_date_time = new Date();
-  const event_work_start_date_time = eventWorkStartDateTime(event);
+  const { canJoin, canCancel } = eventRegistrationPolicy(
+    { ...event, workers: workerIds, reserves: reserveIds },
+    user_id,
+  );
   return (
     <main>
       <Breadcrumbs
@@ -138,22 +134,13 @@ export default async function SeeEvent({ event, user_id }: { event: EventForm; u
         {/* Sign Up / Remove Button */}
         <div className="mt-2">
           <div className="flex justify-end gap-4 [&>*]:rounded-lg [&>*]:px-6 [&>*]:py-3 [&>*]:text-lg">
-            {event_work_start_date_time > current_date_time && !isWorker && !isReserve && (
-              <SignUp event_id={event_id} user_id={user_id} className="h-12 w-40 text-lg" />
-            )}
-
-            {/* Reserves can always remove themselves, workers can if the event is more than three days away or there are reserves */}
-            {isReserve ||
-              (isWorker &&
-                (event_work_start_date_time.getTime() - current_date_time.getTime() >
-                  3 * 24 * 60 * 60 * 1000 ||
-                  reserveIds.length != 0) && (
-                  <Remove event_id={event_id} user_id={user_id} className="h-12 w-40 text-lg" />
-                ))}
-
-            {eventIsReportable(event) && isWorker && (
-              <ReportOnEventText event_id={event_id} user_id={user_id} />
-            )}
+            {canJoin && <RegistrationButton eventId={event_id} />}
+            {canCancel && <RegistrationButton eventId={event_id} cancel />}
+            {workerIds.includes(user_id) &&
+              typeof event.start_work_time === 'string' &&
+              eventIsReportable(event) && (
+                <ReportOnEventText event_id={event_id} user_id={user_id} />
+              )}
           </div>
         </div>
 
