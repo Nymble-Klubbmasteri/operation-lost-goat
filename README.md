@@ -17,6 +17,20 @@ Open [http://localhost:3000](http://localhost:3000) with your browser to see the
 
 This project uses [`next/font`](https://nextjs.org/docs/basic-features/font-optimization) to automatically optimize and load Inter, a custom Google Font.
 
+## Error monitoring
+
+To enable Sentry, create a Next.js project in Sentry and set its Client Key (DSN)
+as `NEXT_PUBLIC_SENTRY_DSN` in the Vercel project's **Production** environment.
+Redeploy to activate reporting. Set up an issue alert for the account that will
+triage errors. The app builds and runs with the DSN unset.
+
+The integration reports browser and server errors. Reports include error types
+and stack frames. Request data, user fields, and raw exception messages stay
+out of reports. Tracing and Session Replay are disabled.
+
+Optional source map uploads use `SENTRY_ORG` and `SENTRY_PROJECT` for the
+organization and project slugs, and `SENTRY_AUTH_TOKEN` as a secret in Vercel.
+
 ## Code quality
 
 Use Node.js 24 and install the locked dependencies with `npm ci`.

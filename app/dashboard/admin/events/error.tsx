@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
+import { useReportError } from '@/app/lib/use-report-error';
 
 export default function Error({
   error,
@@ -9,8 +10,8 @@ export default function Error({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  useReportError(error);
   useEffect(() => {
-    // Optionally log the error to an error reporting service
     console.error(error);
   }, [error]);
 
