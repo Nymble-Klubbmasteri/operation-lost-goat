@@ -8,6 +8,7 @@ import bcrypt from 'bcrypt';
 import { DefaultSession } from 'next-auth';
 import DefaultUser from 'next-auth';
 import { JWT } from 'next-auth/jwt';
+import { reportUnexpectedError } from '@/app/lib/report-unexpected-error';
 
 declare module 'next-auth' {
   interface User {
@@ -30,16 +31,8 @@ declare module 'next-auth/jwt' {
 }
 
 async function getUser(email: string): Promise<User | undefined> {
-  try {
-    const user = await sql<User>`SELECT * FROM users WHERE email=${email}`;
-    // console.log("Fetched User from DB:", user.rows[0]); // Debugging
-    // test
-
-    return user.rows[0];
-  } catch (error) {
-    console.error('Failed to fetch user:', error);
-    throw new Error('Failed to fetch user.');
-  }
+  const user = await sql<User>`SELECT * FROM users WHERE email=${email}`;
+  return user.rows[0];
 }
 
 export const { auth, signIn, signOut } = NextAuth({
@@ -51,27 +44,16 @@ export const { auth, signIn, signOut } = NextAuth({
           .object({ email: z.string().email(), password: z.string().min(6) })
           .safeParse(credentials);
 
-        if (parsedCredentials.success) {
-          var { email, password } = parsedCredentials.data;
-          email = email.toLowerCase();
-          const user = await getUser(email);
-          if (!user) {
-            // console.log("no user");
-            return null;
-          }
-          const passwordsMatch = await bcrypt.compare(password, user.password);
-          if (passwordsMatch) {
-            // console.log("Auth User:", user);
-            return user;
-          } else {
-            console.log('Passwords do not match!');
-          }
-        } else {
-          console.log('Parsed:', parsedCredentials.error);
-        }
+        if (!parsedCredentials.success) return null;
 
-        console.log('Invalid credentials');
-        return null;
+        const { email, password } = parsedCredentials.data;
+        try {
+          const user = await getUser(email.toLowerCase());
+          return user && (await bcrypt.compare(password, user.password)) ? user : null;
+        } catch (error) {
+          reportUnexpectedError(error);
+          throw new Error('Failed to verify credentials.');
+        }
       },
     }),
   ],

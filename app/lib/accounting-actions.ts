@@ -4,6 +4,7 @@ import { auth } from '@/auth';
 import { sql } from '@vercel/postgres';
 import { Data, Effect, Result, Schema } from 'effect';
 import { revalidatePath } from 'next/cache';
+import { reportUnexpectedError } from './report-unexpected-error';
 
 const balanceRange = Schema.isBetween({ minimum: -2_147_483_648, maximum: 2_147_483_647 });
 const decodeExpectedBalance = Schema.decodeUnknownEffect(Schema.Int.check(balanceRange));
@@ -180,7 +181,7 @@ async function runAccountingAction(
       }
       break;
     case 'AccountingWriteFailed':
-      console.error(refund ? 'Streck refund failed:' : 'Balance adjustment failed:', failure.cause);
+      reportUnexpectedError(failure);
       message = refund
         ? 'Köpet kunde inte återbetalas. Försök igen.'
         : 'Saldot kunde inte justeras. Försök igen.';

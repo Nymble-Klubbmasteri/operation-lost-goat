@@ -39,9 +39,9 @@ function loadActions<T>(path: string, actor: string | null) {
     {
       exports,
       process: { env: { GCS_BUCKET_NAME: 'fixture' } },
-      console: { error() {} },
       require(name: string) {
         if (name === 'effect') return effect;
+        if (name === './report-unexpected-error') return { reportUnexpectedError() {} };
         if (name === '@/auth')
           return { auth: async () => (actor ? { user: { id: actor } } : null) };
         if (name === '@vercel/postgres') return { sql };

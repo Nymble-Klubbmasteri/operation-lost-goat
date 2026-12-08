@@ -31,6 +31,7 @@ function exportRequest(
   session: typeof admin | null,
   fetchPaidEvents: (from: string, to: string) => Promise<unknown[]>,
   query: Record<string, string> = {},
+  reportUnexpectedError: (error: unknown) => void = () => assert.fail('Unexpected error report'),
 ) {
   const exports = {} as {
     GET: (request: { nextUrl: { searchParams: URLSearchParams } }) => Promise<Response>;
@@ -38,10 +39,10 @@ function exportRequest(
   vm.runInNewContext(source, {
     exports,
     Response,
-    console: { error() {} },
     require(name: string) {
       if (name === 'effect') return effect;
       if (name === '@/auth') return { auth: async () => session };
+      if (name === '@/app/lib/report-unexpected-error') return { reportUnexpectedError };
       if (name === '@/app/lib/paid-event-export') {
         return {
           loadPaidEventExport: (from: string, to: string) =>
@@ -104,14 +105,20 @@ test('missing, malformed, impossible and reversed dates fail before reading the 
   }
 });
 
-test('database failures return a generic export error', async () => {
+test('database failures report once and return a generic export error', async () => {
+  const databaseFailure = new Error('Private fixture database details');
+  const reports: unknown[] = [];
   const response = await exportRequest(
     admin,
     async () => {
-      throw new Error('Private fixture database details');
+      throw databaseFailure;
     },
     { date_from: '2026-02-01', date_to: '2026-03-01' },
+    (error) => reports.push(error),
   );
+  assert.equal(reports.length, 1);
+  assert.ok(reports[0] instanceof Error);
+  assert.equal(reports[0].cause, databaseFailure);
   assert.equal(response.status, 500);
   assert.deepEqual(await response.json(), { error: 'export_failed' });
 });

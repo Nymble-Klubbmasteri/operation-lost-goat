@@ -5,6 +5,7 @@
 /auth.ts @Karamellkungen @azraneth
 /auth.config.ts @Karamellkungen @azraneth
 /middleware.ts @Karamellkungen @azraneth
+/instrumentation*.ts @Karamellkungen @azraneth
 /app/api/ @Karamellkungen @azraneth
 /app/lib/ @Karamellkungen @azraneth
 /app/dashboard/admin/ @Karamellkungen @azraneth

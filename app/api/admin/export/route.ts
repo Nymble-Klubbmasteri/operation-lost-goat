@@ -3,6 +3,7 @@ import { NextRequest } from 'next/server';
 import { loadPaidEventExport } from '@/app/lib/paid-event-export';
 import { CalendarDate } from '@/app/lib/calendar-date';
 import { Effect, Schema } from 'effect';
+import { reportUnexpectedError } from '@/app/lib/report-unexpected-error';
 
 const DateRange = Schema.Struct({
   from: CalendarDate,
@@ -47,7 +48,7 @@ export async function GET(request: NextRequest) {
           if (error._tag === 'SchemaError') {
             return Response.json({ error: 'invalid_date_range' }, { status: 400 });
           }
-          console.error('Paid event export failed:', error.cause);
+          reportUnexpectedError(error);
           return Response.json({ error: 'export_failed' }, { status: 500 });
         },
       }),

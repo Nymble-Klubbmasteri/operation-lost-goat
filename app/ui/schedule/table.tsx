@@ -2,11 +2,12 @@ import { Effect, Result } from 'effect';
 import { loadSchedule, type ScheduleView } from '@/app/lib/schedule';
 import { eventIsReportable } from '@/app/lib/utils';
 import { GoToEvent, ReportOnEvent } from '../events/buttons';
+import { reportUnexpectedError } from '@/app/lib/report-unexpected-error';
 
 export default async function Table({ userId, view }: { userId: string; view: ScheduleView }) {
   const result = await Effect.runPromise(loadSchedule(userId, view).pipe(Effect.result));
   if (Result.isFailure(result)) {
-    console.error('Schedule could not load:', result.failure);
+    reportUnexpectedError(result.failure);
     return <p role="alert">Schemat kunde inte laddas. Ladda om sidan för att försöka igen.</p>;
   }
 

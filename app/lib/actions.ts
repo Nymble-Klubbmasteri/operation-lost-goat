@@ -12,6 +12,7 @@ import { getGCSClient } from './gcs';
 import sharp from 'sharp';
 import { saveEvent, type EventEditorState } from './event-editor';
 import { refundStreck, updateBalance as adjustBalance } from './accounting-actions';
+import { reportUnexpectedError } from './report-unexpected-error';
 
 const bucketName = process.env.GCS_BUCKET_NAME!;
 const storage = getGCSClient().bucket(bucketName);
@@ -116,7 +117,6 @@ export async function createUser(prevState: UserState, formData: FormData) {
   });
 
   if (!validatedFields.success) {
-    console.error('Errors:', z.flattenError(validatedFields.error).fieldErrors);
     return {
       errors: z.flattenError(validatedFields.error).fieldErrors,
       message: 'Missing Fields. Failed to Create Invoice',
@@ -134,7 +134,7 @@ export async function createUser(prevState: UserState, formData: FormData) {
       VALUES (${name}, ${email}, ${hashedPassword}, ${balance}, ${role}, ${admin}, ${title}, ${nickname}, 10)
     `;
   } catch (error) {
-    console.error(error);
+    reportUnexpectedError(error);
     return {
       message: 'Database failed to create user',
     };
@@ -161,7 +161,6 @@ export async function createOrUpdateTimeReport(
   });
 
   if (!validatedFields.success) {
-    console.error('Errors:', z.flattenError(validatedFields.error).fieldErrors);
     return {
       errors: z.flattenError(validatedFields.error).fieldErrors,
       message: 'Missing Fields. Failed to update time report',
@@ -185,7 +184,7 @@ export async function createOrUpdateTimeReport(
       `;
     }
   } catch (error) {
-    console.error(error);
+    reportUnexpectedError(error);
     return { message: 'Database failed to update time report' };
   }
 
@@ -202,7 +201,6 @@ export async function createOrUpdateItem(id: number | null, _: any, formData: Fo
   });
 
   if (!validatedFields.success) {
-    console.error('Errors:', z.flattenError(validatedFields.error).fieldErrors);
     return {
       errors: z.flattenError(validatedFields.error).fieldErrors,
       message: 'Missing Fields. Failed to update Item',
@@ -228,7 +226,7 @@ export async function createOrUpdateItem(id: number | null, _: any, formData: Fo
       `;
     }
   } catch (error) {
-    console.error(error);
+    reportUnexpectedError(error);
     return {
       message: 'Database failed to update item',
     };
@@ -245,7 +243,6 @@ export async function createPicklistItem(event_id: string, _: any, formData: For
   });
 
   if (!validatedFields.success) {
-    console.error('Errors:', z.flattenError(validatedFields.error).fieldErrors);
     return {
       errors: z.flattenError(validatedFields.error).fieldErrors,
       message: 'Missing Fields. Failed to create picklist item',
@@ -260,7 +257,7 @@ export async function createPicklistItem(event_id: string, _: any, formData: For
       VALUES (${event_id}, ${item_id}, ${count})
     `;
   } catch (error) {
-    console.error(error);
+    reportUnexpectedError(error);
     return { message: 'Database failed to create picklist item' };
   }
 
@@ -279,7 +276,6 @@ export async function updatePicklistItem(
   });
 
   if (!validatedFields.success) {
-    console.error('Errors:', z.flattenError(validatedFields.error).fieldErrors);
     return {
       errors: z.flattenError(validatedFields.error).fieldErrors,
       message: 'Missing Fields. Failed to update picklist item',
@@ -296,7 +292,7 @@ export async function updatePicklistItem(
       WHERE (event_id = ${event_id}) AND (item_id = ${item_id})
     `;
   } catch (error) {
-    console.error(error);
+    reportUnexpectedError(error);
     return { message: 'Database failed to update picklist item' };
   }
 
@@ -344,7 +340,7 @@ export async function updateUser(id: string, _: UserState, formData: FormData) {
       return { message: 'Användaren kunde inte sparas. Kontrollera din behörighet.' };
     }
   } catch (error) {
-    console.error('Update user error:', error);
+    reportUnexpectedError(error);
     return { message: 'Database Error: Failed to Update User' };
   }
 
@@ -372,7 +368,6 @@ export async function updateProfile(id: string, prevState: UserState, formData: 
   });
 
   if (!validatedFields.success) {
-    console.error('Validated fields error:', z.flattenError(validatedFields.error).fieldErrors);
     return {
       errors: z.flattenError(validatedFields.error).fieldErrors,
       message: 'Kontrollera profiluppgifterna och försök igen.',
@@ -388,7 +383,7 @@ export async function updateProfile(id: string, prevState: UserState, formData: 
     niceUrl = await uploadProfileImage(formData.get('image_nice'), 'nice', id);
     chaoticUrl = await uploadProfileImage(formData.get('image_chaotic'), 'chaotic', id);
   } catch (error) {
-    console.error('Profile image upload failed:', error);
+    reportUnexpectedError(error);
     return { message: 'Profilbilden kunde inte laddas upp. Försök igen.' };
   }
 
@@ -444,7 +439,7 @@ export async function updateProfile(id: string, prevState: UserState, formData: 
       `;
     }
   } catch (error) {
-    console.error('Error:', error);
+    reportUnexpectedError(error);
     return { message: 'Profilen kunde inte sparas. Försök igen.' };
   }
   revalidatePath('/dashboard/profile');
@@ -461,6 +456,7 @@ export async function deleteUser(id: string) {
     await sql`DELETE FROM users WHERE id = ${id}`;
     revalidatePath('/dasboard/admin/users');
   } catch (error) {
+    reportUnexpectedError(error);
     return {
       message: 'Database failed to delete user',
     };
@@ -474,6 +470,7 @@ export async function deleteEvent(id: string) {
     await sql`DELETE FROM events WHERE id = ${id}`;
     revalidatePath('/dasboard/admin/events');
   } catch (error) {
+    reportUnexpectedError(error);
     return {
       message: 'Database failed to delete event',
     };
@@ -485,6 +482,7 @@ export async function deleteItem(id: number) {
     await sql`DELETE FROM items WHERE id = ${id}`;
     revalidatePath('/dasboard/admin/items');
   } catch (error) {
+    reportUnexpectedError(error);
     return {
       message: 'Database failed to delete item',
     };
@@ -496,6 +494,7 @@ export async function deletePicklistItem(event_id: string, item_id: number) {
     await sql`DELETE FROM picklist_items WHERE event_id = ${event_id} AND item_id = ${item_id}`;
     revalidatePath(`/dasboard/admin/events/${event_id}/picklist`);
   } catch (error) {
+    reportUnexpectedError(error);
     return {
       message: 'Database failed to delete picklist item',
     };
@@ -530,8 +529,7 @@ export async function AddUserToEvent(event_id: string, user_id: string) {
     max_workers = res.rows[0].sought_workers;
     num_workers = res.rows[0].workers.length;
   } catch (error) {
-    console.error('Error adding user to event, error fetching event:', error);
-    throw new Error('Failed adding user to event');
+    throw new Error('Failed adding user to event', { cause: error });
   }
   try {
     if (num_workers >= max_workers) {
@@ -558,8 +556,7 @@ export async function AddUserToEvent(event_id: string, user_id: string) {
       `;
     }
   } catch (error) {
-    console.error('Error adding user to event:', error);
-    throw new Error('Failed adding user to event');
+    throw new Error('Failed adding user to event', { cause: error });
   }
   revalidatePath(`dashboard/events/${event_id}/see`);
 }
@@ -598,8 +595,7 @@ export async function RemoveUserFromEvent(event_id: string, user_id: string) {
 
     revalidatePath(`/dashboard/events/${event_id}/see`);
   } catch (error) {
-    console.error('Error removing user from event:', error);
-    throw new Error('Failed removing user from event');
+    throw new Error('Failed removing user from event', { cause: error });
   }
 }
 
@@ -638,7 +634,7 @@ export async function AdminRemoveUserFromEvent(event_id: string, user_id: string
     revalidatePath(`/dashboard/admin/events/${event_id}/edit`);
     return { success: true };
   } catch (error) {
-    console.error('Error removing user from event:', error);
+    reportUnexpectedError(error);
     return { success: false, message: 'Failed to remove user from event' };
   }
 }
@@ -687,7 +683,7 @@ export async function resetStrecklistaPermanent() {
     );
     `;
   } catch (error) {
-    console.error('error when reseting strecklista:', error);
+    reportUnexpectedError(error);
   }
 }
 

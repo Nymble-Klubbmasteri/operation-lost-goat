@@ -18,4 +18,16 @@ const nextConfig = {
   },
 };
 
-export default nextConfig;
+const uploadSourceMaps = Boolean(
+  process.env.NEXT_PUBLIC_SENTRY_DSN &&
+  process.env.SENTRY_AUTH_TOKEN &&
+  process.env.SENTRY_ORG &&
+  process.env.SENTRY_PROJECT,
+);
+
+export default uploadSourceMaps
+  ? (await import('@sentry/nextjs/config')).withSentryConfig(nextConfig, {
+      suppressOnRouterTransitionStartWarning: true,
+      telemetry: false,
+    })
+  : nextConfig;

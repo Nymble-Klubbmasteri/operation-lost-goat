@@ -1,13 +1,14 @@
 import { Effect, Result } from 'effect';
 import { loadStreckaAccount } from '@/app/lib/strecka-account';
 import SaldoBox from './saldo';
+import { reportUnexpectedError } from '@/app/lib/report-unexpected-error';
 
 export default async function StreckaAccount({ id, role }: { id: string; role: string }) {
   if (role === 'Inaktiv' || role === 'Utesluten') return null;
 
   const result = await Effect.runPromise(loadStreckaAccount(id).pipe(Effect.result));
   if (Result.isFailure(result)) {
-    console.error('Strecka account could not load:', result.failure);
+    reportUnexpectedError(result.failure);
     return <p>Saldot och koderna kunde inte laddas. Ladda om sidan för att försöka igen.</p>;
   }
 

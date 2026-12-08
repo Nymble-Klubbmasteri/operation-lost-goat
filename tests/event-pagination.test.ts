@@ -172,6 +172,7 @@ test('admin count preserves all history and restricted events', async () => {
   const { db, sql } = fixture();
   try {
     const data = load<typeof import('../app/lib/data')>('app/lib/data.ts', {
+      './report-unexpected-error': { reportUnexpectedError: assert.fail },
       '@vercel/postgres': { sql },
       'next/cache': { unstable_noStore() {} },
     });
