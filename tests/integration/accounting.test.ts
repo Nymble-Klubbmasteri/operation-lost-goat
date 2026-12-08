@@ -133,11 +133,15 @@ test('concurrent refunds credit once, preserve the purchase ID, and make a delay
 test('a failed audit or balance write rolls back all accounting changes', async () => {
   const id = await member();
   const { updateBalance, refundStreck } = actions(admin);
-  assert.equal((await updateBalance(id, '99', randomUUID())).ok, false);
+  const failedAdjustment = await updateBalance(id, '99', randomUUID());
+  assert.ok(!failedAdjustment.ok);
+  assert.equal(failedAdjustment.message, 'Saldot kunde inte justeras. Försök igen.');
   assert.equal((await updateBalance(id, '2147483647', randomUUID())).ok, false);
   const purchaseId = randomUUID();
   await psql(`INSERT INTO streck VALUES ('${purchaseId}', '${id}', 99, 1);`);
-  assert.equal((await refundStreck(purchaseId, id)).ok, false);
+  const failedRefund = await refundStreck(purchaseId, id);
+  assert.ok(!failedRefund.ok);
+  assert.equal(failedRefund.message, 'Köpet kunde inte återbetalas. Försök igen.');
   assert.equal(
     await psql(`SELECT amount, num_streck FROM streck WHERE id = '${purchaseId}'`),
     '99|1',
