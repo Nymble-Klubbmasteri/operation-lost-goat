@@ -493,6 +493,7 @@ export async function fetchUserStrecks(id: string) {
       FROM streck
       WHERE
         streck.user_id = ${id}
+        AND (num_streck IS DISTINCT FROM 0 OR amount IS DISTINCT FROM 0)
     `;
 
     return result.rows;
