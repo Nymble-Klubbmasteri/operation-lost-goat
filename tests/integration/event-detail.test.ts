@@ -38,6 +38,7 @@ function load<Exports>(path: string) {
       require(name: string) {
         if (name === 'effect') return effect;
         if (name === 'next/cache') return { unstable_noStore() {} };
+        if (name === './report-unexpected-error') return { reportUnexpectedError: assert.fail };
         assert.equal(name, '@vercel/postgres');
         return {
           async sql(parts: TemplateStringsArray, ...values: (string | null)[]) {

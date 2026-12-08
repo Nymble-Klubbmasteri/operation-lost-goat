@@ -14,7 +14,8 @@ import { postgresFixture } from './postgres.ts';
 const adminId = randomUUID();
 const memberId = randomUUID();
 const revalidated: string[] = [];
-const databaseErrors: unknown[][] = [];
+const reportedErrors: unknown[] = [];
+const reporting = { reportUnexpectedError: (error: unknown) => reportedErrors.push(error) };
 let session: { user: { id: string; admin: string } } | null;
 let writes = 0;
 
@@ -27,7 +28,6 @@ function load<Exports>(path: string, imports: Record<string, unknown> = {}) {
     {
       exports,
       process: { env: { GCS_BUCKET_NAME: 'fixture' } },
-      console: { error: (...args: unknown[]) => databaseErrors.push(args) },
       require(name: string) {
         assert.ok(name in imports, `Unexpected dependency: ${name}`);
         return imports[name];
@@ -59,6 +59,7 @@ const editor = load('app/lib/event-editor.ts', {
   'next/navigation': navigation,
   '@/auth': auth,
   './calendar-date': load('app/lib/calendar-date.ts', { effect }),
+  './report-unexpected-error': reporting,
   './utils': load('app/lib/utils.ts'),
 });
 
@@ -77,6 +78,7 @@ const { createEvent, updateEvent } = load<typeof import('../../app/lib/actions')
     './gcs': { getGCSClient: () => ({ bucket() {} }) },
     './event-editor': editor,
     './accounting-actions': {},
+    './report-unexpected-error': reporting,
   },
 );
 
@@ -120,7 +122,7 @@ beforeEach(async () => {
   session = { user: { id: adminId, admin: 'Yes' } };
   writes = 0;
   revalidated.length = 0;
-  databaseErrors.length = 0;
+  reportedErrors.length = 0;
 });
 
 test('create and edit persist validated values and preserve existing workers', async () => {
@@ -194,7 +196,8 @@ test('missing events and database failures return distinct messages without repo
   assert.match(missing.message ?? '', /finns kvar/);
   const failing = await createEvent({}, eventForm({ responsible: randomUUID() }));
   assert.equal(failing.message, 'Eventet kunde inte sparas just nu. Försök igen.');
-  assert.equal(databaseErrors.length, 1);
+  assert.equal(reportedErrors.length, 1);
+  assert.match(String(reportedErrors[0]), /EventWriteFailed/);
   assert.equal(await psql('SELECT COUNT(*) FROM events;'), '0');
   assert.equal(revalidated.length, 0);
 });

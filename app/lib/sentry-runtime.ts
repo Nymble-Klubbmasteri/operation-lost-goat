@@ -1,4 +1,4 @@
-import { captureException, captureRequestError, init } from '@sentry/nextjs';
+import { captureException, captureRequestError, flush, init } from '@sentry/nextjs';
 import { sanitizeErrorEvent } from './sentry-event';
 
 const dsn = process.env.NEXT_PUBLIC_SENTRY_DSN;
@@ -22,4 +22,4 @@ if (dsn) {
   });
 }
 
-export { captureException, captureRequestError };
+export { captureException, captureRequestError, flush };

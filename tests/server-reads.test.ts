@@ -23,7 +23,6 @@ function load<Exports>(source: string, dependencies: Record<string, unknown>) {
         if (name in dependencies) return dependencies[name];
         throw new Error(`Unexpected import: ${name}`);
       },
-      console: { error() {} },
     },
   );
   return exports;
@@ -102,7 +101,12 @@ function deferredReads(values: Record<string, unknown>) {
 test('inactive and excluded accounts skip the Strecka account read', async () => {
   const { default: StreckaAccount } = load<typeof import('../app/ui/dashboard/strecka-account')>(
     readFileSync('app/ui/dashboard/strecka-account.tsx', 'utf8'),
-    { effect, './saldo': {}, '@/app/lib/strecka-account': { loadStreckaAccount: assert.fail } },
+    {
+      effect,
+      './saldo': {},
+      '@/app/lib/strecka-account': { loadStreckaAccount: assert.fail },
+      '@/app/lib/report-unexpected-error': { reportUnexpectedError: assert.fail },
+    },
   );
   for (const role of ['Inaktiv', 'Utesluten']) {
     assert.equal(await StreckaAccount({ id: 'member', role }), null);
@@ -110,16 +114,22 @@ test('inactive and excluded accounts skip the Strecka account read', async () =>
 });
 
 test('a leaderboard read failure renders a message within the leaderboard panel', async () => {
+  const cause = new Error('Fixture database unavailable');
+  const reports: unknown[] = [];
   const { default: Leaderboards } = load<typeof import('../app/ui/dashboard/leaderboards')>(
     readFileSync('app/ui/dashboard/leaderboards.tsx', 'utf8'),
     {
       effect,
       '@/app/lib/leaderboards': {
-        loadLeaderboards: () => effect.Effect.fail(new Error('Fixture database unavailable')),
+        loadLeaderboards: () => effect.Effect.fail(cause),
+      },
+      '@/app/lib/report-unexpected-error': {
+        reportUnexpectedError: (error: unknown) => reports.push(error),
       },
     },
   );
   const panel = await Leaderboards();
+  assert.deepEqual(reports, [cause]);
   assert.equal(panel.type, 'p');
   assert.equal(
     panel.props.children,
@@ -133,6 +143,7 @@ test('the event starts its combined roster and picklist reads together', async (
     readFileSync('app/ui/events/see-event.tsx', 'utf8'),
     {
       '@/app/lib/data': h.data,
+      '@/app/lib/report-unexpected-error': { reportUnexpectedError: assert.fail },
       '@/app/lib/event-roster': {
         loadEventRoster: (...args: unknown[]) =>
           effect.Effect.promise(() => h.data.loadEventRoster(...args)),

@@ -12,6 +12,7 @@ import {
   PicklistItem,
 } from '@/app/lib/definitions';
 import { unstable_noStore as noStore } from 'next/cache';
+import { reportUnexpectedError } from './report-unexpected-error';
 
 const ITEMS_PER_PAGE = 7;
 
@@ -43,8 +44,7 @@ export async function fetchUserById(id: string) {
     }));
     return user[0];
   } catch (error) {
-    console.error('Database error:', error);
-    throw new Error('Failed to fetch user.');
+    throw new Error('Failed to fetch user.', { cause: error });
   }
 }
 
@@ -76,8 +76,7 @@ export async function fetchEventById(id: string, viewerId: string | null = null)
 
     return data.rows[0];
   } catch (error) {
-    console.error('Database error:', error);
-    throw new Error('Failed to fetch event.');
+    throw new Error('Failed to fetch event.', { cause: error });
   }
 }
 
@@ -95,8 +94,7 @@ export async function fetchUsers() {
     const users = data.rows;
     return users;
   } catch (err) {
-    console.error('Database Error:', err);
-    throw new Error('Failed to fetch all users.');
+    throw new Error('Failed to fetch all users.', { cause: err });
   }
 }
 
@@ -117,8 +115,7 @@ export async function fetchItems() {
     `;
     return query.rows;
   } catch (error) {
-    console.error('Database Error:', error);
-    throw new Error('Failed to fetch items.');
+    throw new Error('Failed to fetch items.', { cause: error });
   }
 }
 
@@ -127,8 +124,7 @@ export async function getUser(email: string) {
     const user = await sql`SELECT * FROM users WHERE email=${email}`;
     return user.rows[0] as User;
   } catch (error) {
-    console.error('Failed to fetch user:', error);
-    throw new Error('Failed to fetch user.');
+    throw new Error('Failed to fetch user.', { cause: error });
   }
 }
 
@@ -145,8 +141,7 @@ export async function fetchEventsPagesAdmin(query: string) {
     const totalPages = Math.ceil(Number(count.rows[0].count) / ITEMS_PER_PAGE);
     return totalPages;
   } catch (error) {
-    console.error('Database Error;', error);
-    throw new Error('Failed to fetch number of events.');
+    throw new Error('Failed to fetch number of events.', { cause: error });
   }
 }
 
@@ -165,8 +160,7 @@ export async function fetchUsersPages(query: string) {
     const totalPages = Math.ceil(Number(count.rows[0].count) / ITEMS_PER_PAGE);
     return totalPages;
   } catch (error) {
-    console.error('Database Error:', error);
-    throw new Error('Failed to fetch number of users.');
+    throw new Error('Failed to fetch number of users.', { cause: error });
   }
 }
 
@@ -188,8 +182,7 @@ export async function fetchStreckUsersPages(query: string) {
     const totalPages = Math.ceil(Number(count.rows[0].count) / ITEMS_PER_PAGE);
     return totalPages;
   } catch (error) {
-    console.error('Database Error:', error);
-    throw new Error('Failed to fetch number of users.');
+    throw new Error('Failed to fetch number of users.', { cause: error });
   }
 }
 
@@ -378,8 +371,7 @@ export async function fetchFilteredUsers(
 
     return queryResult.rows;
   } catch (error) {
-    console.error('Database Error:', error);
-    throw new Error('Failed to fetch users.');
+    throw new Error('Failed to fetch users.', { cause: error });
   }
 }
 
@@ -412,8 +404,7 @@ export async function fetchStreckFilteredUsers(query: string, currentPage: numbe
 
     return users.rows;
   } catch (error) {
-    console.error('Database Error:', error);
-    throw new Error('Failed to fetch users.');
+    throw new Error('Failed to fetch users.', { cause: error });
   }
 }
 
@@ -458,8 +449,7 @@ export async function fetchFilteredEventsAdmin(
 
     return queryResult.rows;
   } catch (error) {
-    console.error('Database Error:', error);
-    throw new Error('Failed to fetch events.');
+    throw new Error('Failed to fetch events.', { cause: error });
   }
 }
 
@@ -479,8 +469,7 @@ export async function fetchTimeReport(event_id: string, user_id: string) {
 
     return report.rows.length != 0 ? report.rows[0] : null;
   } catch (error) {
-    console.error('Database error:', error);
-    throw new Error('Failed to fetch balance');
+    throw new Error('Failed to fetch balance', { cause: error });
   }
 }
 
@@ -498,8 +487,7 @@ export async function fetchUserStrecks(id: string) {
 
     return result.rows;
   } catch (error) {
-    console.error("Database All User's Streck Fetching Error:", error);
-    throw new Error('Failed to fetch users streck');
+    throw new Error('Failed to fetch users streck', { cause: error });
   }
 }
 
@@ -515,8 +503,7 @@ export async function fetchUserLogs(id: string) {
     `;
     return result.rows;
   } catch (error) {
-    console.error("Database All User's Logs Fetching Error:", error);
-    throw new Error('Failed to fetch users logs');
+    throw new Error('Failed to fetch users logs', { cause: error });
   }
 }
 
@@ -530,8 +517,7 @@ export async function fetchAllStreck() {
 
     return result.rows;
   } catch (error) {
-    console.error('Database All Streck Fetching Error:', error);
-    throw new Error('Failed to fetch all streck');
+    throw new Error('Failed to fetch all streck', { cause: error });
   }
 }
 
@@ -550,7 +536,7 @@ export async function fetchUsersForDisplay() {
     `;
     return res.rows;
   } catch (error) {
-    console.error('Error fetching users for display:', error);
+    reportUnexpectedError(error);
   }
 }
 
@@ -586,8 +572,7 @@ export async function fetchMembersByRole(role: string) {
       priority: row.priority,
     }));
   } catch (error) {
-    console.error('Database Error:', error);
-    throw new Error(`Failed to fetch members with role: ${role}`);
+    throw new Error(`Failed to fetch members with role: ${role}`, { cause: error });
   }
 }
 
@@ -610,9 +595,7 @@ export async function getUpcomingPub() {
 
     return res.rows[0];
   } catch (error) {
-    console.error(error);
-    // return {}
-    throw new Error('Failed to fetch upcoming event.');
+    throw new Error('Failed to fetch upcoming event.', { cause: error });
   }
 }
 
@@ -629,7 +612,7 @@ export async function getStreckPrice() {
     `;
     return res.rows[0];
   } catch (error) {
-    console.error('Error fetching streck price: ', error);
+    reportUnexpectedError(error);
   }
 }
 
@@ -646,7 +629,7 @@ export async function getSwishNumber() {
     `;
     return res.rows[0];
   } catch (error) {
-    console.error('Error fetching swish_number: ', error);
+    reportUnexpectedError(error);
   }
 }
 
@@ -663,7 +646,7 @@ export async function getFlipperCode() {
     `;
     return res.rows[0];
   } catch (error) {
-    console.error('Error fetching flipper_kod: ', error);
+    reportUnexpectedError(error);
   }
 }
 
@@ -680,7 +663,7 @@ export async function getSkoldCode() {
     `;
     return res.rows[0];
   } catch (error) {
-    console.error('Error fetching skold_kod: ', error);
+    reportUnexpectedError(error);
   }
 }
 
@@ -695,7 +678,9 @@ export async function fetchBank() {
     `;
 
     return result.rows[0];
-  } catch (error) {}
+  } catch (error) {
+    reportUnexpectedError(error);
+  }
 }
 
 export async function fetchPicklist(event_id: string) {
@@ -715,7 +700,6 @@ export async function fetchPicklist(event_id: string) {
 
     return picklist.rows === undefined ? [] : picklist.rows;
   } catch (error) {
-    console.error('Database Error:', error);
-    throw new Error('Failed to fetch picklist');
+    throw new Error('Failed to fetch picklist', { cause: error });
   }
 }

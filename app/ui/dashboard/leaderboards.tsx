@@ -1,10 +1,11 @@
 import { Effect, Result } from 'effect';
 import { loadLeaderboards, type LeaderboardEntry } from '@/app/lib/leaderboards';
+import { reportUnexpectedError } from '@/app/lib/report-unexpected-error';
 
 export default async function Leaderboards() {
   const result = await Effect.runPromise(loadLeaderboards().pipe(Effect.result));
   if (Result.isFailure(result)) {
-    console.error('Leaderboards could not load:', result.failure);
+    reportUnexpectedError(result.failure);
     return <p>Topplistorna kunde inte laddas. Ladda om sidan för att försöka igen.</p>;
   }
 

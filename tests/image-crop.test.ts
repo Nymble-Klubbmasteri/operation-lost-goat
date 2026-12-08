@@ -145,6 +145,8 @@ test('server stores converted PNG data with PNG metadata even for a cropped JPEG
 
 function profileSave({ failUpload = false } = {}) {
   const uploads: string[] = [];
+  const reports: unknown[] = [];
+  const uploadFailure = new Error('Storage unavailable');
   const writes: { query: string; values: unknown[] }[] = [];
   const revalidated: string[] = [];
   const exports = {} as typeof import('../app/lib/actions');
@@ -166,12 +168,13 @@ function profileSave({ failUpload = false } = {}) {
     './utils': {},
     './event-editor': {},
     './accounting-actions': {},
+    './report-unexpected-error': { reportUnexpectedError: (error: unknown) => reports.push(error) },
     './gcs': {
       getGCSClient: () => ({
         bucket: () => ({
           file: (name: string) => ({
             async save() {
-              if (failUpload) throw new Error('Storage unavailable');
+              if (failUpload) throw uploadFailure;
               uploads.push(name);
             },
           }),
@@ -186,7 +189,6 @@ function profileSave({ failUpload = false } = {}) {
     Buffer,
     File,
     process: { env: { GCS_BUCKET_NAME: 'fixture' } },
-    console: { error() {} },
     require(name: string) {
       assert.ok(name in modules, `Unexpected dependency: ${name}`);
       return modules[name];
@@ -205,11 +207,11 @@ function profileSave({ failUpload = false } = {}) {
     form.set(field, value);
   }
   const update = () => exports.updateProfile('fixture-user', {}, form);
-  return { form, update, uploads, writes, revalidated };
+  return { form, update, uploads, writes, revalidated, uploadFailure, reports };
 }
 
 test('replacing a profile photo writes a fresh URL on each save and leaves the other slot alone', async () => {
-  const { form, update, uploads, writes, revalidated } = profileSave();
+  const { form, update, uploads, writes, revalidated, reports } = profileSave();
   form.set('image_nice', new File(['crop'], 'cropped.jpg', { type: 'image/jpeg' }));
   form.set('image_chaotic', new File([], ''));
   assert.equal((await update()).saved, true);
@@ -225,14 +227,18 @@ test('replacing a profile photo writes a fresh URL on each save and leaves the o
     );
   }
   assert.deepEqual(revalidated, ['/dashboard/profile', '/dashboard/profile']);
+  assert.deepEqual(reports, []);
 });
 
 test('an upload failure returns a visible error without saving the profile or its photo URLs', async () => {
-  const { form, update, writes, revalidated } = profileSave({ failUpload: true });
+  const { form, update, writes, revalidated, uploadFailure, reports } = profileSave({
+    failUpload: true,
+  });
   form.set('image_chaotic', new File(['crop'], 'cropped.jpg', { type: 'image/jpeg' }));
   const result = await update();
   assert.equal(result.message, 'Profilbilden kunde inte laddas upp. Försök igen.');
   assert.equal(result.saved, undefined);
   assert.deepEqual(writes, []);
   assert.deepEqual(revalidated, []);
+  assert.deepEqual(reports, [uploadFailure]);
 });

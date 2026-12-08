@@ -19,6 +19,7 @@ import {
 } from '@/app/lib/utils';
 import Breadcrumbs from '@/app/ui/breadcrumbs';
 import Table from '../picklist/table';
+import { reportUnexpectedError } from '@/app/lib/report-unexpected-error';
 
 export default async function SeeEvent({ event, user_id }: { event: EventForm; user_id: string }) {
   const event_id = event.id;
@@ -28,7 +29,7 @@ export default async function SeeEvent({ event, user_id }: { event: EventForm; u
     Effect.runPromise(loadEventRoster(workerIds, reserveIds).pipe(Effect.result)),
     fetchPicklist(event_id),
   ]);
-  if (Result.isFailure(roster)) console.error('Event roster could not load:', roster.failure);
+  if (Result.isFailure(roster)) reportUnexpectedError(roster.failure);
   const { workers, reserves } = Result.isSuccess(roster)
     ? roster.success
     : { workers: [], reserves: [] };
