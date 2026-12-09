@@ -1,4 +1,6 @@
 import { sql } from 'drizzle-orm';
+import { CalendarDate } from './calendar-date';
+import { stockholmCalendarDate } from './utils';
 import { executeSql } from './db';
 import { Data, Effect, Schema } from 'effect';
 import { unstable_noStore as noStore } from 'next/cache';
@@ -34,7 +36,7 @@ const decodeEventPage = Schema.decodeUnknownEffect(EventPage);
 const VisibleEvent = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
-  date: Schema.Date,
+  date: CalendarDate,
   type: Schema.NullOr(Schema.Int),
 });
 export type VisibleEvent = typeof VisibleEvent.Type;
@@ -45,6 +47,7 @@ class EventListReadError extends Data.TaggedError('EventListReadError')<{ cause:
 export const loadVisibleEvents = Effect.fn('loadVisibleEvents')(function* (
   search: URLSearchParams,
   role: string,
+  now = new Date(),
 ) {
   noStore();
   const { query, page, sort, order } = yield* decodeEventSearch({
@@ -56,7 +59,7 @@ export const loadVisibleEvents = Effect.fn('loadVisibleEvents')(function* (
   const view = { query, sort, order };
   if (!role) return { ...view, events: [], currentPage: 1, totalPages: 0 };
 
-  const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  const today = stockholmCalendarDate(now);
   const column = sql.identifier(sort === 'name' ? 'name' : 'date');
   const direction = order === 'DESC' ? sql`DESC` : sql`ASC`;
   const pattern = `%${query}%`;
@@ -67,7 +70,7 @@ export const loadVisibleEvents = Effect.fn('loadVisibleEvents')(function* (
       executeSql(sql`
       WITH matching AS NOT MATERIALIZED (
         SELECT id, name, date, type FROM events
-        WHERE name ILIKE ${pattern} AND date > ${cutoff}
+        WHERE name ILIKE ${pattern} AND date >= ${today}::date
           AND (${canViewRestricted}::boolean OR type IS DISTINCT FROM 3)
       ), page_count AS (
         SELECT (COUNT(*) + ${PAGE_SIZE}::integer - 1) / ${PAGE_SIZE}::integer AS total_pages

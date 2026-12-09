@@ -6,6 +6,9 @@ import vm from 'node:vm';
 import ts from 'typescript';
 import * as effect from 'effect';
 import * as drizzle from 'drizzle-orm';
+import * as pgCore from 'drizzle-orm/pg-core';
+import * as utils from '../app/lib/utils.ts';
+import * as calendarDate from '../app/lib/calendar-date.ts';
 import { PgDialect } from 'drizzle-orm/pg-core';
 import * as schema from '../app/lib/db-schema.ts';
 import { drizzleReads } from './drizzle-database.ts';
@@ -40,6 +43,8 @@ type Query = (statement: string, values: QueryValue[]) => Promise<{ rows: unknow
 function eventReader(query: Query) {
   return load<typeof import('../app/lib/event-list')>('app/lib/event-list.ts', {
     'drizzle-orm': drizzle,
+    'drizzle-orm/pg-core': pgCore,
+    './utils': utils,
     './db': {
       executeSql(statement: drizzle.SQL) {
         const { sql, params } = new PgDialect().sqlToQuery(statement);
@@ -48,6 +53,7 @@ function eventReader(query: Query) {
     },
     'next/cache': { unstable_noStore() {} },
     './event-visibility': visibility,
+    './calendar-date': calendarDate,
     effect,
   }).loadVisibleEvents;
 }
@@ -73,16 +79,12 @@ function fixture() {
           statement
             .replace(/\bILIKE\b/gi, 'LIKE')
             .replace(/(\$\d+)::integer/g, 'CAST($1 AS INTEGER)')
-            .replace(/::(?:boolean|bigint|integer)\b/g, '')
+            .replace(/::(?:boolean|bigint|integer|date)\b/g, '')
             .replaceAll('LEAST(', 'MIN(')
             .replaceAll('GREATEST(', 'MAX(')
             .replace(/SELECT COUNT\(\*\)(?=\s+FROM)/g, 'SELECT COUNT(*) AS count'),
         )
-        .all(bindings)
-        .map((row) => ({
-          ...row,
-          date: typeof row.date === 'string' ? new Date(row.date) : row.date,
-        })),
+        .all(bindings),
     };
   };
   const sql = (parts: TemplateStringsArray, ...values: QueryValue[]) =>
@@ -189,6 +191,8 @@ test('admin count preserves all history and restricted events', async () => {
       },
       './db-schema': schema,
       'drizzle-orm': drizzle,
+      'drizzle-orm/pg-core': pgCore,
+      './utils': utils,
       'next/cache': { unstable_noStore() {} },
     });
     assert.equal(await data.fetchEventsPagesAdmin(''), 29);
@@ -260,17 +264,23 @@ test('the detail route checks account existence with the event and keeps role-ba
   }
 });
 
-test('the existing 24-hour cutoff includes recent events but excludes older ones', async () => {
-  const { db, readEvents } = fixture();
+test('upcoming events start on the current Stockholm calendar day', async () => {
+  const { db, loadVisibleEvents } = fixture();
   try {
     const insert = db.prepare('INSERT INTO events VALUES (?, ?, ?, ?)');
-    insert.run('recent', 'Boundary recent', new Date(Date.now() - 23 * 3600000).toISOString(), 1);
-    insert.run('expired', 'Boundary expired', new Date(Date.now() - 25 * 3600000).toISOString(), 1);
-    const result = await readEvents('Boundary', 1, 'Qnekt');
+    insert.run('yesterday', 'Boundary yesterday', '2026-07-14', 1);
+    insert.run('today', 'Boundary today', '2026-07-15', 1);
+    const result = await effect.Effect.runPromise(
+      loadVisibleEvents(
+        new URLSearchParams({ query: 'Boundary' }),
+        'Qnekt',
+        new Date('2026-07-14T22:30:00Z'),
+      ),
+    );
     assert.equal(result.totalPages, 1);
     assert.deepEqual(
       Array.from(result.events, (event) => event.id),
-      ['recent'],
+      ['today'],
     );
   } finally {
     db.close();

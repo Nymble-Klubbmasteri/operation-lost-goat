@@ -4,7 +4,7 @@ import { Metadata } from 'next';
 import { auth } from '@/auth';
 import Form from '@/app/ui/events/time-report';
 import Breadcrumbs from '@/app/ui/breadcrumbs';
-import { canReportEvent } from '@/app/lib/utils';
+import { canReportEvent } from '@/app/lib/event-time';
 
 export const metadata: Metadata = {
   title: 'Rapportera',

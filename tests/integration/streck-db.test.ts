@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
+import { drizzleExecutor } from '../drizzle-database.ts';
 import { loadStreckAction } from '../streck-action.ts';
 
 import { postgresFixture, sqlLiteral } from './postgres.ts';
 
 const userId = randomUUID();
-const { psql, execute } = postgresFixture(`
+const { psql, query } = postgresFixture(`
   CREATE TABLE users (id uuid PRIMARY KEY, balance integer NOT NULL, role text NOT NULL);
   CREATE TABLE settings (key text PRIMARY KEY, value text);
   CREATE TABLE streck (id uuid PRIMARY KEY, user_id uuid NOT NULL REFERENCES users, amount integer NOT NULL, num_streck integer NOT NULL);
@@ -15,10 +16,10 @@ const { psql, execute } = postgresFixture(`
 
 const buy = loadStreckAction(
   async () => ({ user: { id: userId } }),
-  async (parts, ...values) => {
-    const id = await execute(parts, ...values);
+  drizzleExecutor(async (statement, values: Parameters<typeof query>[1]) => {
+    const id = await query(statement, values);
     return { rows: id ? [{ id }] : [] };
-  },
+  }).executeSql,
 );
 
 async function reset(balance: number, price: number | string | undefined, role = 'Marskalk') {

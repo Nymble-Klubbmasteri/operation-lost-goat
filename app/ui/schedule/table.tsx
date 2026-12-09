@@ -1,6 +1,6 @@
 import { Effect, Result } from 'effect';
 import { loadSchedule, type ScheduleView } from '@/app/lib/schedule';
-import { eventIsReportable } from '@/app/lib/utils';
+import { eventIsReportable } from '@/app/lib/event-time';
 import { GoToEvent, ReportOnEvent } from '../events/buttons';
 import { reportUnexpectedError } from '@/app/lib/report-unexpected-error';
 
@@ -14,10 +14,9 @@ export default async function Table({ userId, view }: { userId: string; view: Sc
   const events = result.success.map((event) => {
     const { date, type, start_work_time } = event;
     const canReport =
-      date !== null &&
       type !== null &&
       start_work_time !== null &&
-      eventIsReportable({ date: `${date}T00:00:00`, type, start_work_time });
+      eventIsReportable({ date, type, start_work_time });
     return { ...event, canReport };
   });
 

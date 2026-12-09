@@ -1,27 +1,30 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { types } from '@neondatabase/serverless';
 import { test } from 'node:test';
 import vm from 'node:vm';
 import * as effect from 'effect';
+import * as drizzle from 'drizzle-orm';
+import * as calendarDate from '../../app/lib/calendar-date.ts';
+import { drizzleExecutor } from '../drizzle-database.ts';
 import ts from 'typescript';
 import { postgresFixture } from './postgres.ts';
 
-const parseDate = types.getTypeParser(1082);
 const source = ts.transpileModule(readFileSync('app/lib/paid-event-export.ts', 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
 
 function readPaidEvents(
-  sql: (parts: TemplateStringsArray, ...values: string[]) => Promise<{ rows: unknown[] }>,
+  run: (statement: string, values: string[]) => Promise<{ rows: unknown[] }>,
 ) {
   const exports = {} as typeof import('../../app/lib/paid-event-export');
   vm.runInNewContext(source, {
     exports,
     require(name: string) {
-      if (name === './db') return { sql };
+      if (name === './db') return drizzleExecutor(run);
+      if (name === 'drizzle-orm') return drizzle;
       if (name === 'next/cache') return { unstable_noStore() {} };
       if (name === 'effect') return effect;
+      if (name === './calendar-date') return calendarDate;
       throw new Error(`Unexpected dependency: ${name}`);
     },
   });
@@ -57,17 +60,12 @@ const { query } = postgresFixture(`
     ('${id(13)}', '${id(1)}', '17:00', '22:00');
 `);
 
-test('one query exports paid events, retaining the JSON shape and roster ordering', async () => {
+test('one query exports paid events, retaining calendar dates and roster ordering', async () => {
   let reads = 0;
-  const load = readPaidEvents(async (parts, ...values) => {
+  const load = readPaidEvents(async (statement, values) => {
     reads++;
-    const statement = parts.reduce(
-      (sql, part, index) => sql + (index ? `$${index}` : '') + part,
-      '',
-    );
     const result = await query(`SELECT row_to_json(event) FROM (${statement}) AS event`, values);
     const rows = result ? result.split('\n').map((line) => JSON.parse(line)) : [];
-    for (const row of rows) row.date = parseDate(row.date);
     return { rows };
   });
   const events = await load('2026-11-01', '2026-11-30');
@@ -77,7 +75,7 @@ test('one query exports paid events, retaining the JSON shape and roster orderin
     {
       id: id(11),
       name: 'Start of range',
-      date: new Date(2026, 10, 1).toISOString(),
+      date: '2026-11-01',
       type: 3,
       workers: [berit, null, { name: 'Ada', time_report: null }, berit],
       start_work_time: '18:00',
@@ -87,7 +85,7 @@ test('one query exports paid events, retaining the JSON shape and roster orderin
     {
       id: id(13),
       name: 'Empty roster',
-      date: new Date(2026, 10, 30).toISOString(),
+      date: '2026-11-30',
       type: 3,
       workers: [],
       start_work_time: null,
@@ -97,7 +95,7 @@ test('one query exports paid events, retaining the JSON shape and roster orderin
     {
       id: id(14),
       name: 'No roster',
-      date: new Date(2026, 10, 30).toISOString(),
+      date: '2026-11-30',
       type: 4,
       workers: [],
       start_work_time: null,

@@ -1,14 +1,21 @@
-import { and, asc, count, desc, eq, ilike, or, sql as expression } from 'drizzle-orm';
-import { getDb, runQuery, sql } from './db';
-import { events, items, settings, users } from './db-schema';
-import type {
-  User,
-  UserForm,
-  EventsTable,
-  EventForm,
-  TimeReport,
-  PicklistItem,
-} from '@/app/lib/definitions';
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  getTableColumns,
+  gte,
+  ilike,
+  inArray,
+  or,
+  sql,
+} from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
+import { getDb, runQuery, executeSql } from './db';
+import { events, items, logs, settings, streck, users } from './db-schema';
+import { stockholmCalendarDate } from './utils';
+import type { User, UserForm, EventForm, TimeReport, PicklistItem } from '@/app/lib/definitions';
 import { unstable_noStore as noStore } from 'next/cache';
 import { reportUnexpectedError } from './report-unexpected-error';
 
@@ -17,7 +24,7 @@ const ITEMS_PER_PAGE = 7;
 export async function fetchUserById(id: string) {
   noStore();
   try {
-    const data = await sql<UserForm>`
+    const data = await executeSql<UserForm>(sql`
       SELECT
         id,
         name,
@@ -35,7 +42,7 @@ export async function fetchUserById(id: string) {
         food_pref
       FROM users
       WHERE users.id = ${id};
-    `;
+    `);
 
     const user = data.rows.map((user) => ({
       ...user,
@@ -50,7 +57,7 @@ export async function fetchEventById(id: string, viewerId: string | null = null)
   noStore();
 
   try {
-    const data = await sql<EventForm>`
+    const data = await executeSql<EventForm>(sql`
       SELECT
         events.id,
         events.name,
@@ -70,7 +77,7 @@ export async function fetchEventById(id: string, viewerId: string | null = null)
       FROM events
       WHERE events.id = ${id}
         AND (${viewerId}::uuid IS NULL OR EXISTS (SELECT 1 FROM users WHERE id = ${viewerId}));
-    `;
+    `);
 
     return data.rows[0];
   } catch (error) {
@@ -105,7 +112,7 @@ export async function fetchItems() {
 
 export async function getUser(email: string) {
   try {
-    const user = await sql`SELECT * FROM users WHERE email=${email}`;
+    const user = await executeSql(sql`SELECT * FROM users WHERE email=${email}`);
     return user.rows[0] as User;
   } catch (error) {
     throw new Error('Failed to fetch user.', { cause: error });
@@ -133,7 +140,7 @@ function userSearch(query: string, searchNickname: boolean) {
     ilike(users.email, pattern),
     ilike(users.name, pattern),
     ilike(users.role, pattern),
-    ilike(expression`${users.balance}::text`, pattern),
+    ilike(sql`${users.balance}::text`, pattern),
     searchNickname ? ilike(users.nickname, `%${query}`) : undefined,
   );
 }
@@ -238,40 +245,19 @@ export async function fetchFilteredEventsAdmin(
   sort: 'name' | 'date' = 'date',
 ) {
   noStore();
-  const orderByColumn = sort === 'name' ? 'name' : 'date';
+  const sortColumn = sort === 'name' ? events.name : events.date;
   const offset = (currentPage - 1) * ITEMS_PER_PAGE;
 
   try {
-    let queryResult;
-    if (orderByColumn === 'name') {
-      queryResult = await sql<EventsTable>`
-        SELECT
-          events.id,
-          events.name,
-          events.date,
-          events.type
-        FROM events
-        WHERE
-          events.name ILIKE ${`%${query}%`}
-        ORDER BY events.name DESC
-        LIMIT ${ITEMS_PER_PAGE} OFFSET ${offset}
-      `;
-    } else {
-      queryResult = await sql<EventsTable>`
-        SELECT
-          events.id,
-          events.name,
-          events.date,
-          events.type
-        FROM events
-        WHERE
-          events.name ILIKE ${`%${query}%`}
-        ORDER BY events.date DESC
-        LIMIT ${ITEMS_PER_PAGE} OFFSET ${offset}
-      `;
-    }
-
-    return queryResult.rows;
+    return await runQuery(() =>
+      getDb()
+        .select({ id: events.id, name: events.name, date: events.date, type: events.type })
+        .from(events)
+        .where(ilike(events.name, `%${query}%`))
+        .orderBy(desc(sortColumn), asc(events.id))
+        .limit(ITEMS_PER_PAGE)
+        .offset(offset),
+    );
   } catch (error) {
     throw new Error('Failed to fetch events.', { cause: error });
   }
@@ -280,7 +266,7 @@ export async function fetchFilteredEventsAdmin(
 export async function fetchTimeReport(event_id: string, user_id: string) {
   noStore();
   try {
-    const report = await sql<TimeReport>`
+    const report = await executeSql<TimeReport>(sql`
       SELECT
         event_id,
         user_id,
@@ -289,7 +275,7 @@ export async function fetchTimeReport(event_id: string, user_id: string) {
       FROM time_reports
       WHERE
         (event_id = ${event_id}) AND (user_id = ${user_id});
-    `;
+    `);
 
     return report.rows.length != 0 ? report.rows[0] : null;
   } catch (error) {
@@ -301,15 +287,20 @@ export async function fetchUserStrecks(id: string) {
   noStore();
 
   try {
-    const result = await sql`
-      SELECT *
-      FROM streck
-      WHERE
-        streck.user_id = ${id}
-        AND (num_streck IS DISTINCT FROM 0 OR amount IS DISTINCT FROM 0)
-    `;
-
-    return result.rows;
+    return await runQuery(() =>
+      getDb()
+        .select()
+        .from(streck)
+        .where(
+          and(
+            eq(streck.user_id, id),
+            or(
+              sql`${streck.num_streck} IS DISTINCT FROM 0`,
+              sql`${streck.amount} IS DISTINCT FROM 0`,
+            ),
+          ),
+        ),
+    );
   } catch (error) {
     throw new Error('Failed to fetch users streck', { cause: error });
   }
@@ -317,15 +308,16 @@ export async function fetchUserStrecks(id: string) {
 
 export async function fetchUserLogs(id: string) {
   noStore();
+  const admins = alias(users, 'admins');
 
   try {
-    const result = await sql`
-      SELECT logs.*, admins.name AS admin_name
-      FROM logs
-      LEFT JOIN users AS admins ON logs.admin_id = admins.id
-      WHERE logs.user_id = ${id}
-    `;
-    return result.rows;
+    return await runQuery(() =>
+      getDb()
+        .select({ ...getTableColumns(logs), admin_name: admins.name })
+        .from(logs)
+        .leftJoin(admins, eq(logs.admin_id, admins.id))
+        .where(eq(logs.user_id, id)),
+    );
   } catch (error) {
     throw new Error('Failed to fetch users logs', { cause: error });
   }
@@ -333,13 +325,9 @@ export async function fetchUserLogs(id: string) {
 
 export async function fetchAllStreck() {
   noStore();
-  try {
-    const result = await sql`
-      SELECT *
-      FROM streck
-    `;
 
-    return result.rows;
+  try {
+    return await runQuery(() => getDb().select().from(streck));
   } catch (error) {
     throw new Error('Failed to fetch all streck', { cause: error });
   }
@@ -387,22 +375,15 @@ export type DisplayUser = Awaited<ReturnType<typeof fetchMembersByRole>>[number]
 
 export async function getUpcomingPub() {
   try {
-    const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-
-    const res = await sql<EventsTable>`
-      SELECT 
-        *
-      FROM
-        events
-      WHERE
-        (type = 1 OR type = 2)
-        AND
-        events.date > ${twentyFourHoursAgo}
-      ORDER BY date ASC
-      LIMIT 1
-    `;
-
-    return res.rows[0];
+    const [upcoming] = await runQuery(() =>
+      getDb()
+        .select({ name: events.name, date: events.date })
+        .from(events)
+        .where(and(inArray(events.type, [1, 2]), gte(events.date, stockholmCalendarDate())))
+        .orderBy(asc(events.date), asc(events.id))
+        .limit(1),
+    );
+    return upcoming;
   } catch (error) {
     throw new Error('Failed to fetch upcoming event.', { cause: error });
   }
@@ -428,12 +409,12 @@ export const getSkoldCode = () => getSetting('skold_kod');
 export async function fetchBank() {
   noStore();
   try {
-    const result = await sql`
+    const result = await executeSql(sql`
       SELECT
         COALESCE(SUM(u.balance), 0) as bank_amount
       FROM
         users u
-    `;
+    `);
 
     return result.rows[0];
   } catch (error) {
@@ -444,7 +425,7 @@ export async function fetchBank() {
 export async function fetchPicklist(event_id: string) {
   noStore();
   try {
-    const picklist = await sql<PicklistItem>`
+    const picklist = await executeSql<PicklistItem>(sql`
       SELECT
         picklist_items.item_id,
         items.name,
@@ -454,7 +435,7 @@ export async function fetchPicklist(event_id: string) {
         ON picklist_items.item_id = items.id
       WHERE
         picklist_items.event_id = ${event_id};
-    `;
+    `);
 
     return picklist.rows === undefined ? [] : picklist.rows;
   } catch (error) {

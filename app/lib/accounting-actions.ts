@@ -1,7 +1,8 @@
 'use server';
 
+import { sql } from 'drizzle-orm';
 import { auth } from '@/auth';
-import { sql } from './db';
+import { executeSql } from './db';
 import { Data, Effect, Result, Schema } from 'effect';
 import { revalidatePath } from 'next/cache';
 import { reportUnexpectedError } from './report-unexpected-error';
@@ -62,7 +63,7 @@ const changeBalance = Effect.fn('changeBalance')(function* (
   const written = yield* Effect.tryPromise({
     try: async () => {
       // The audit row is also the retry key. Only the request that inserts it can change the balance.
-      const updated = await sql`
+      const updated = await executeSql(sql`
         WITH account AS MATERIALIZED (
           SELECT id FROM users
           WHERE id = ${userId}
@@ -80,15 +81,15 @@ const changeBalance = Effect.fn('changeBalance')(function* (
         UPDATE users SET balance = COALESCE(users.balance, 0) + ${delta}::bigint
         FROM logged WHERE users.id = logged.user_id
         RETURNING users.id
-      `;
+      `);
       if (updated.rows[0]) return updated.rows[0];
-      const previous = await sql`
+      const previous = await executeSql(sql`
         SELECT id FROM logs WHERE id = ${operationId} AND user_id = ${userId}
           AND admin_id = ${actor} AND type = ${type} AND value = ${String(delta)}
           AND EXISTS (
             SELECT 1 FROM users a WHERE a.id = ${actor} AND a.is_admin
           )
-      `;
+      `);
       return previous.rows[0];
     },
     catch: (cause) => new AccountingWriteFailed({ cause }),
@@ -105,7 +106,7 @@ const writeRefund = Effect.fn('writeStreckRefund')(function* (purchaseId: string
     try: async () => {
       // Keep the purchase ID so a delayed retry cannot charge the account again.
       // Acquire the account lock before touching the receipt, as the purchase action does.
-      const refunded = await sql`
+      const refunded = await executeSql(sql`
         WITH account AS MATERIALIZED (
           SELECT id FROM users
           WHERE id = ${userId}
@@ -128,15 +129,15 @@ const writeRefund = Effect.fn('writeStreckRefund')(function* (purchaseId: string
         INSERT INTO logs (id, user_id, admin_id, type, value)
         SELECT id, user_id, ${actor}, 'streck_refund', amount::text FROM credited
         RETURNING id
-      `;
+      `);
       if (refunded.rows[0]) return refunded.rows[0];
-      const previous = await sql`
+      const previous = await executeSql(sql`
         SELECT id FROM logs WHERE id = ${purchaseId} AND user_id = ${userId}
           AND type = 'streck_refund'
           AND EXISTS (
             SELECT 1 FROM users a WHERE a.id = ${actor} AND a.is_admin
           )
-      `;
+      `);
       return previous.rows[0];
     },
     catch: (cause) => new AccountingWriteFailed({ cause }),

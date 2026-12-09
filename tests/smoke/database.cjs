@@ -44,6 +44,21 @@ function queryRows(query, params) {
     const event = JSON.parse(readFileSync(process.env.SMOKE_EVENT_PATH, 'utf8'));
     return event?.id === params[0] ? [event] : [];
   }
+  if (/^WITH paid_events AS/i.test(query)) {
+    assert.deepEqual(params, ['2026-01-01', '2026-01-02']);
+    return [
+      {
+        id: '00000000-0000-4000-8000-000000000014',
+        name: 'Fixture Paid Event',
+        date: '2026-01-02',
+        type: 4,
+        workers: '[]',
+        start_work_time: '10:00',
+        end_work_time: '12:00',
+        payment: 200,
+      },
+    ];
+  }
   if (/FROM time_reports/i.test(query)) {
     return timeReport?.event_id === params[0] && timeReport?.user_id === params[1]
       ? [timeReport]
@@ -174,7 +189,7 @@ function scheduleResponse({ params }) {
     fields: [
       { name: 'id', dataTypeID: 2950 },
       { name: 'name', dataTypeID: 25 },
-      { name: 'date', dataTypeID: 25 },
+      { name: 'date', dataTypeID: 1082 },
       { name: 'type', dataTypeID: 23 },
       { name: 'start_work_time', dataTypeID: 25 },
     ],
@@ -217,7 +232,12 @@ globalThis.fetch = async (input, init) => {
     rowCount: rows.length,
     fields: columns.map((name) => ({
       name,
-      dataTypeID: name === 'item' ? 3802 : name === 'date' ? 1082 : fieldType(rows[0][name]),
+      dataTypeID:
+        name === 'item' || (name === 'workers' && typeof rows[0][name] === 'string')
+          ? 3802
+          : name === 'date'
+            ? 1082
+            : fieldType(rows[0][name]),
     })),
     rows: rows.map((row) => columns.map((name) => encodeValue(row[name]))),
   });

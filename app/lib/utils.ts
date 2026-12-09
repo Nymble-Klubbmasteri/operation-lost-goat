@@ -1,15 +1,28 @@
-import { EventForm } from './definitions';
+import type { CalendarDate } from './calendar-date';
 
-export const formatDateToLocal = (value: string | Date, locale: string = 'en-SE') => {
-  const date = new Date(value);
-  const options: Intl.DateTimeFormatOptions = {
-    year: 'numeric',
-    month: 'numeric',
-    day: 'numeric',
-  };
-  const formatter = new Intl.DateTimeFormat(locale, options);
-  return formatter.format(date);
-};
+export const STOCKHOLM_TIME_ZONE = 'Europe/Stockholm';
+
+const stockholmDateFormat = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: STOCKHOLM_TIME_ZONE,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+export function stockholmCalendarDate(now = new Date()): CalendarDate {
+  return stockholmDateFormat.format(now);
+}
+
+export function formatCalendarDate(
+  date: CalendarDate | null,
+  options: Intl.DateTimeFormatOptions = { year: 'numeric', month: 'numeric', day: 'numeric' },
+) {
+  if (!date) return '—';
+  const displayDate = new Date(date + 'T00:00:00Z');
+  return Number.isFinite(displayDate.getTime())
+    ? new Intl.DateTimeFormat('sv-SE', { ...options, timeZone: 'UTC' }).format(displayDate)
+    : '—';
+}
 
 export const event_types = [0, 1, 2, 3, 4];
 
@@ -67,24 +80,6 @@ export const itemTypeToString = (type: number) => {
       return 'Undefined';
   }
 };
-
-type EventWorkTime = Pick<EventForm, 'date' | 'start_work_time'>;
-
-export const eventWorkStartDateTime = (event: EventWorkTime): Date => {
-  var date = new Date(event.date);
-  date.setHours(parseInt(event.start_work_time.slice(0, 2)));
-  date.setMinutes(parseInt(event.start_work_time.slice(3, 5)));
-  return date;
-};
-
-export const eventIsReportable = (event: EventWorkTime & Pick<EventForm, 'type'>): boolean => {
-  const start_work_date_time = eventWorkStartDateTime(event);
-  return eventTypeIsPaid(event.type) && start_work_date_time <= new Date();
-};
-
-export function canReportEvent(event: EventForm, userId: string): boolean {
-  return eventIsReportable(event) && event.workers.includes(userId);
-}
 
 export const generatePagination = (currentPage: number, totalPages: number) => {
   // If the total number of pages is 7 or less,

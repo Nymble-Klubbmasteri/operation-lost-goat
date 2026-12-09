@@ -63,7 +63,7 @@ test('paid event export checks admin access before validating or reading', async
 });
 
 test('a valid same-day date range retains the existing JSON export', async () => {
-  const events = [{ id: 'fixture-event', workers: [] }];
+  const events = [{ id: 'fixture-event', date: '2024-02-29', workers: [] }];
   const response = await exportRequest(
     admin,
     async (from, to) => {
@@ -74,7 +74,9 @@ test('a valid same-day date range retains the existing JSON export', async () =>
     { date_from: '2024-02-29', date_to: '2024-02-29' },
   );
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), events);
+  assert.deepEqual(await response.json(), [
+    { ...events[0], date: new Date(2024, 1, 29).toISOString() },
+  ]);
 });
 
 test('a tab opened before deployment can still export with its old default date', async () => {

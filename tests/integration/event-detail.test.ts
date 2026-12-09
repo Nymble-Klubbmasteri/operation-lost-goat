@@ -5,8 +5,11 @@ import { test } from 'node:test';
 import vm from 'node:vm';
 import * as effect from 'effect';
 import * as drizzle from 'drizzle-orm';
+import * as pgCore from 'drizzle-orm/pg-core';
+import * as utils from '../../app/lib/utils.ts';
 import * as schema from '../../app/lib/db-schema.ts';
 import ts from 'typescript';
+import { drizzleExecutor } from '../drizzle-database.ts';
 import { postgresFixture } from './postgres.ts';
 
 const viewerId = randomUUID();
@@ -40,23 +43,19 @@ function load<Exports>(path: string) {
       require(name: string) {
         if (name === 'effect') return effect;
         if (name === 'drizzle-orm') return drizzle;
+        if (name === 'drizzle-orm/pg-core') return pgCore;
+        if (name === './utils') return utils;
         if (name === './db-schema') return schema;
         if (name === 'next/cache') return { unstable_noStore() {} };
         if (name === './report-unexpected-error') return { reportUnexpectedError: assert.fail };
         assert.equal(name, './db');
-        return {
-          async sql(parts: TemplateStringsArray, ...values: (string | null)[]) {
-            const statement = parts.reduce(
-              (out, part, index) => out + (index ? `$${index}` : '') + part,
-              '',
-            );
-            const result = await query(
-              `SELECT row_to_json(row) FROM (${statement.trim().replace(/;$/, '')}) AS row`,
-              values,
-            );
-            return { rows: result ? result.split('\n').map((line) => JSON.parse(line)) : [] };
-          },
-        };
+        return drizzleExecutor(async (statement, values: (string | null)[]) => {
+          const result = await query(
+            `SELECT row_to_json(row) FROM (${statement.trim().replace(/;$/, '')}) AS row`,
+            values,
+          );
+          return { rows: result ? result.split('\n').map((line) => JSON.parse(line)) : [] };
+        });
       },
     },
   );

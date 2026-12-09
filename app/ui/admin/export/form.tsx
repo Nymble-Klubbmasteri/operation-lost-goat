@@ -1,10 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import { formatDateToLocal } from '@/app/lib/utils';
+import { stockholmCalendarDate } from '@/app/lib/utils';
 
 export default function Form() {
-  const [dateFrom, setDateFrom] = useState(() => formatDateToLocal(new Date().toISOString()));
+  const [dateFrom, setDateFrom] = useState(() => stockholmCalendarDate());
   const [dateTo, setDateTo] = useState(dateFrom);
   const [status, setStatus] = useState<'väntar' | 'exporterar' | 'exporterat' | 'ogiltigt' | 'fel'>(
     'väntar',

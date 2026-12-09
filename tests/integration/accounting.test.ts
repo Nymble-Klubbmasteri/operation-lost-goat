@@ -3,10 +3,9 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import vm from 'node:vm';
-import * as neon from '@neondatabase/serverless';
+import type * as neon from '@neondatabase/serverless';
 import * as drizzle from 'drizzle-orm';
 import { drizzle as createDrizzle } from 'drizzle-orm/neon-http';
-import parsePostgresDate from 'postgres-date';
 import ts from 'typescript';
 import * as effect from 'effect';
 import { z } from 'zod';
@@ -51,9 +50,7 @@ vm.runInNewContext(
     process: { env: { POSTGRES_URL: 'postgresql://fixture@localhost/fixture' } },
     require(name: string) {
       if (name === 'server-only') return {};
-      if (name === '@neondatabase/serverless') return neon;
       if (name === 'drizzle-orm') return drizzle;
-      if (name === 'postgres-date') return parsePostgresDate;
       if (name === 'drizzle-orm/neon-http') {
         return { drizzle: () => createDrizzle({ client: receiptClient }) };
       }
@@ -66,9 +63,9 @@ function loadActions<T>(path: string, actor: string | null) {
   const exports = {} as T;
   const paths: string[] = [];
   let queries = 0;
-  const sql: typeof database.sql = (parts, ...values) => {
+  const executeSql: typeof database.executeSql = (statement) => {
     queries++;
-    return database.sql(parts, ...values);
+    return database.executeSql(statement);
   };
   vm.runInNewContext(
     ts.transpileModule(readFileSync(path, 'utf8'), {
@@ -84,7 +81,8 @@ function loadActions<T>(path: string, actor: string | null) {
           return {
             auth: async () => (actor ? { user: { id: actor, isAdmin: actor === admin } } : null),
           };
-        if (name === './db') return { sql };
+        if (name === './db') return { executeSql };
+        if (name === 'drizzle-orm') return drizzle;
         if (name === 'next/cache') return { revalidatePath: (path: string) => paths.push(path) };
         if (name === 'next/navigation') {
           return {
@@ -103,6 +101,7 @@ function loadActions<T>(path: string, actor: string | null) {
             'next-auth',
             'sharp',
             './event-editor',
+            './event-time',
             './event-visibility',
             './data',
             './utils',
@@ -131,7 +130,7 @@ async function member(balance = 100) {
 const balanceOf = (id: string) => psql(`SELECT balance FROM users WHERE id = '${id}'`);
 const auditFor = (id: string) =>
   psql(`SELECT type, value, admin_id FROM logs WHERE user_id = '${id}' ORDER BY type, value`);
-const buy = (id: string) => loadStreckAction(async () => ({ user: { id } }), database.sql);
+const buy = (id: string) => loadStreckAction(async () => ({ user: { id } }), database.executeSql);
 
 test('ordinary adjustments write once; concurrent retries and purchases preserve both changes', async () => {
   const id = await member();

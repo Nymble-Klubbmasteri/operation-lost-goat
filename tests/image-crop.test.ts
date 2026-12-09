@@ -6,6 +6,9 @@ import vm from 'node:vm';
 import ts from 'typescript';
 import * as zod from 'zod';
 
+import * as drizzle from 'drizzle-orm';
+import { drizzleExecutor } from './drizzle-database.ts';
+
 const profileActions = ts.transpileModule(readFileSync('app/lib/actions.ts', 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
@@ -151,12 +154,11 @@ function profileSave({ failUpload = false } = {}) {
   const revalidated: string[] = [];
   const exports = {} as typeof import('../app/lib/actions');
   const modules: Record<string, unknown> = {
-    './db': {
-      sql: async (parts: TemplateStringsArray, ...values: unknown[]) => {
-        writes.push({ query: parts.join('?'), values });
-        return { rowCount: 1 };
-      },
-    },
+    './db': drizzleExecutor(async (query, values) => {
+      writes.push({ query, values });
+      return { rowCount: 1 };
+    }),
+    'drizzle-orm': drizzle,
     zod,
     'next/cache': { revalidatePath: (path: string) => revalidated.push(path) },
     'next/navigation': {},
@@ -165,6 +167,7 @@ function profileSave({ failUpload = false } = {}) {
     bcrypt: {},
     './event-visibility': {},
     './data': {},
+    './event-time': {},
     './utils': {},
     './event-editor': {},
     './accounting-actions': {},

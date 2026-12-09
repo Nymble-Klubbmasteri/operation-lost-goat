@@ -43,7 +43,14 @@ export async function GET(request: NextRequest) {
   return Effect.runPromise(
     exportPaidEvents(request.nextUrl.searchParams).pipe(
       Effect.match({
-        onSuccess: (events) => Response.json(events),
+        onSuccess: (events) =>
+          Response.json(
+            events.map((event) => ({
+              ...event,
+              // The download historically serializes local midnight as an ISO timestamp.
+              date: new Date(`${event.date}T00:00:00`).toISOString(),
+            })),
+          ),
         onFailure: (error) => {
           if (error._tag === 'SchemaError') {
             return Response.json({ error: 'invalid_date_range' }, { status: 400 });

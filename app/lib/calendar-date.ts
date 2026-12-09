@@ -11,3 +11,5 @@ export const CalendarDate = Schema.String.check(
     );
   }),
 );
+
+export type CalendarDate = typeof CalendarDate.Type;

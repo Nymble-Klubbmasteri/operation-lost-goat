@@ -5,6 +5,7 @@ import { auth } from '@/auth';
 import { lusitana } from '@/app/ui/fonts';
 import { DeleteStreckButton } from '@/app/ui/admin/accounting/buttons';
 import Breadcrumbs from '@/app/ui/breadcrumbs';
+import { formatCalendarDate } from '@/app/lib/utils';
 
 export const metadata: Metadata = {
   title: 'User Balance Logs',
@@ -32,9 +33,9 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const [user_logs, user_streck] = await Promise.all([fetchUserLogs(id), fetchUserStrecks(id)]);
 
   const combined = [
-    ...user_logs.map((l: any) => ({
+    ...user_logs.map((l) => ({
       id: l.id,
-      time: new Date(l.time),
+      day: l.time,
       amount: l.value,
       type: 'Logg',
       message:
@@ -45,18 +46,17 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
             : 'Insättning / Ändring',
       admin: l.admin_name || 'Okänd admin',
     })),
-    ...user_streck.map((s: any) => ({
+    ...user_streck.map((s) => ({
       id: s.id,
-      time: new Date(s.time),
-      amount: -s.amount,
+      day: s.time,
+      amount: -(s.amount ?? 0),
       type: 'Streck',
       message: 'Streck (avdrag)',
       admin: null,
     })),
   ];
 
-  // Sort by time descending
-  combined.sort((a, b) => b.time.getTime() - a.time.getTime());
+  combined.sort((a, b) => (b.day ?? '').localeCompare(a.day ?? ''));
 
   return (
     <main className="bg-background-light p-4 text-text-light dark:bg-background-dark dark:text-text-dark">
@@ -80,13 +80,13 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
         <tbody>
           {combined.map((entry) => (
             <tr key={entry.id} className="bg-white dark:bg-gray-800">
-              <td className="border px-4 py-2">{entry.time.toLocaleDateString()}</td>
+              <td className="border px-4 py-2">{formatCalendarDate(entry.day)}</td>
               <td className="border px-4 py-2">{entry.type}</td>
               <td className="border px-4 py-2">{entry.message}</td>
               <td
-                className={`border px-4 py-2 ${entry.amount < 0 ? 'text-red-600 dark:text-red-400' : 'text-green-600 dark:text-green-400'}`}
+                className={`border px-4 py-2 ${Number(entry.amount) < 0 ? 'text-red-600 dark:text-red-400' : 'text-green-600 dark:text-green-400'}`}
               >
-                {entry.amount > 0 ? '+' : ''}
+                {Number(entry.amount) > 0 ? '+' : ''}
                 {entry.amount} kr
               </td>
               <td className="border px-4 py-2">

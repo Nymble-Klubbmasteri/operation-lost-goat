@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import vm from 'node:vm';
 import * as drizzle from 'drizzle-orm';
+import * as pgCore from 'drizzle-orm/pg-core';
+import * as utils from '../../app/lib/utils.ts';
 import ts from 'typescript';
 import * as schema from '../../app/lib/db-schema.ts';
 import { drizzleReads } from '../drizzle-database.ts';
@@ -32,6 +34,8 @@ const db = drizzleReads(async (statement, values) => {
 const dependencies: Record<string, unknown> = {
   'next/cache': { unstable_noStore() {} },
   'drizzle-orm': drizzle,
+  'drizzle-orm/pg-core': pgCore,
+  './utils': utils,
   './db': db,
   './db-schema': schema,
   './report-unexpected-error': { reportUnexpectedError: assert.fail },

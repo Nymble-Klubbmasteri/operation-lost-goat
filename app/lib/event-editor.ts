@@ -1,4 +1,5 @@
-import { sql } from './db';
+import { sql } from 'drizzle-orm';
+import { executeSql } from './db';
 import { Data, Effect, Result, Schema, SchemaIssue } from 'effect';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
@@ -62,7 +63,7 @@ function writeEvent(event: EventInput, userId: string, id?: string) {
   const payment = eventTypeIsPaid(event.type) ? event.payment : 0;
   // Check the saved admin permission in the write itself, even for an older session.
   if (id === undefined) {
-    return sql<{ id: string }>`
+    return executeSql<{ id: string }>(sql`
       INSERT INTO events (name, date, start_work_time, end_work_time, start_event_time, end_event_time, locations, responsible, type, sought_workers, payment, notes)
       SELECT ${event.name}, ${event.date}::date, ${event.start_work_time}, ${event.end_work_time},
         ${event.start_event_time}, ${event.end_event_time}, ${event.locations}, ${event.responsible}::uuid,
@@ -71,10 +72,10 @@ function writeEvent(event: EventInput, userId: string, id?: string) {
         SELECT 1 FROM users WHERE id = ${userId} AND is_admin
       )
       RETURNING id
-    `;
+    `);
   }
 
-  return sql<{ id: string }>`
+  return executeSql<{ id: string }>(sql`
     UPDATE events SET
       name = ${event.name}, date = ${event.date}, start_work_time = ${event.start_work_time},
       end_work_time = ${event.end_work_time}, start_event_time = ${event.start_event_time},
@@ -85,7 +86,7 @@ function writeEvent(event: EventInput, userId: string, id?: string) {
       SELECT 1 FROM users WHERE id = ${userId} AND is_admin
     )
     RETURNING id
-  `;
+  `);
 }
 
 const persistEvent = Effect.fn('persistEvent')(function* (

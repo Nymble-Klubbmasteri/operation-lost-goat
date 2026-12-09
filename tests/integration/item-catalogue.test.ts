@@ -4,6 +4,8 @@ import { test } from 'node:test';
 import vm from 'node:vm';
 import ts from 'typescript';
 import * as effect from 'effect';
+import * as drizzle from 'drizzle-orm';
+import { drizzleExecutor } from '../drizzle-database.ts';
 
 import { postgresFixture } from './postgres.ts';
 
@@ -12,16 +14,14 @@ const compiled = ts.transpileModule(readFileSync('app/lib/item-catalogue.ts', 'u
 }).outputText;
 
 function loadCatalogue(
-  sql: (
-    parts: TemplateStringsArray,
-    ...values: (string | number)[]
-  ) => Promise<{ rows: unknown[] }>,
+  run: (statement: string, values: (string | number)[]) => Promise<{ rows: unknown[] }>,
 ) {
   const exports = {} as typeof import('../../app/lib/item-catalogue');
   vm.runInNewContext(compiled, {
     exports,
     require(name: string) {
-      if (name === './db') return { sql };
+      if (name === './db') return drizzleExecutor(run);
+      if (name === 'drizzle-orm') return drizzle;
       if (name === 'next/cache') return { unstable_noStore() {} };
       if (name === 'effect') return effect;
       throw new Error(`Unexpected dependency: ${name}`);
@@ -31,7 +31,7 @@ function loadCatalogue(
     effect.Effect.runPromise(exports.loadItemCatalogue(new URLSearchParams(query)));
 }
 
-const { execute } = postgresFixture(`
+const { query } = postgresFixture(`
   CREATE TABLE items (id integer PRIMARY KEY, name varchar NOT NULL, price integer, price_l2 integer, type integer);
   INSERT INTO items VALUES (100, 'Zebra', 30, 25, 0), (101, 'Apple', 6, 5, 1);
   INSERT INTO items SELECT i, 'Soda', 12 + i, CASE WHEN i = 8 THEN NULL ELSE 7 END, 4
@@ -40,9 +40,9 @@ const { execute } = postgresFixture(`
 `);
 
 let reads = 0;
-const catalogue = loadCatalogue(async (parts, ...values) => {
+const catalogue = loadCatalogue(async (statement, values) => {
   reads += 1;
-  const output = await execute(parts, ...values);
+  const output = await query(statement, values);
   return {
     rows: output.split('\n').map((line) => {
       // Only the first two separators delimit columns. The item itself is JSON.
