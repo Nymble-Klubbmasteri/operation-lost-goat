@@ -1,4 +1,4 @@
-import { sql } from '@vercel/postgres';
+import { sql } from './db';
 import { Data, Effect, Result, Schema, SchemaIssue } from 'effect';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';

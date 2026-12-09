@@ -22,10 +22,13 @@ const member = {
 let timeReport;
 
 function queryRows(query, params) {
-  if (/FROM users\s+WHERE email/i.test(query)) return params[0] === member.email ? [member] : [];
-  if (/^SELECT role, is_admin AS isAdmin/i.test(query)) {
-    const permissions = JSON.parse(readFileSync(process.env.SMOKE_PERMISSIONS_PATH, 'utf8'));
-    return params[0] === member.id ? [permissions] : [];
+  if (/^SELECT id, name, email, password FROM users WHERE users.email/i.test(query)) {
+    const { id, name, email, password } = member;
+    return params[0] === email ? [{ id, name, email, password }] : [];
+  }
+  if (/^SELECT role, is_admin FROM users WHERE users.id/i.test(query)) {
+    const { role, isAdmin } = JSON.parse(readFileSync(process.env.SMOKE_PERMISSIONS_PATH, 'utf8'));
+    return params[0] === member.id ? [{ role, is_admin: isAdmin }] : [];
   }
   if (/^INSERT INTO users /i.test(query)) {
     assert.match(query, /, is_admin,/);

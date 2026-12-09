@@ -1,4 +1,4 @@
-const { db } = require('@vercel/postgres');
+const { createSeedClient } = require('./scripts/seed-db.cjs');
 const { invoices, customers, revenue, users, events } = require('./app/lib/placeholder-data.js');
 const bcrypt = require('bcrypt');
 
@@ -280,7 +280,7 @@ async function seedRevenue(client) {
 }
 
 async function main() {
-  const client = await db.connect();
+  const client = createSeedClient();
 
   await seedUsers(client);
   await seedCustomers(client);
@@ -288,8 +288,6 @@ async function main() {
   await seedRevenue(client);
   await seedEvents(client);
   await seedStreck(client);
-
-  await client.end();
 }
 
 main().catch((err) => {

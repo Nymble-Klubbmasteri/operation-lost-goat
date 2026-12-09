@@ -151,7 +151,7 @@ function profileSave({ failUpload = false } = {}) {
   const revalidated: string[] = [];
   const exports = {} as typeof import('../app/lib/actions');
   const modules: Record<string, unknown> = {
-    '@vercel/postgres': {
+    './db': {
       sql: async (parts: TemplateStringsArray, ...values: unknown[]) => {
         writes.push({ query: parts.join('?'), values });
         return { rowCount: 1 };

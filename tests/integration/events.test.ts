@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { beforeEach, test } from 'node:test';
 import vm from 'node:vm';
-import { types } from '@vercel/postgres';
+import { types } from '@neondatabase/serverless';
 import ts from 'typescript';
 
 import * as drizzle from 'drizzle-orm';
@@ -57,7 +57,7 @@ const database = {
 
 const editor = load('app/lib/event-editor.ts', {
   effect,
-  '@vercel/postgres': database,
+  './db': database,
   'next/cache': cache,
   'next/navigation': navigation,
   '@/auth': auth,
@@ -69,7 +69,7 @@ const editor = load('app/lib/event-editor.ts', {
 const { createEvent, updateEvent } = load<typeof import('../../app/lib/actions')>(
   'app/lib/actions.ts',
   {
-    '@vercel/postgres': database,
+    './db': database,
     'next/cache': cache,
     'next/navigation': navigation,
     '@/auth': auth,

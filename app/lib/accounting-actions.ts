@@ -1,7 +1,7 @@
 'use server';
 
 import { auth } from '@/auth';
-import { sql } from '@vercel/postgres';
+import { sql } from './db';
 import { Data, Effect, Result, Schema } from 'effect';
 import { revalidatePath } from 'next/cache';
 import { reportUnexpectedError } from './report-unexpected-error';

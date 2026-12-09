@@ -15,7 +15,7 @@ export function loadStreckAction(
     exports,
     require(name: string) {
       if (name === '@/auth') return { getSessionIdentity };
-      if (name === '@vercel/postgres') return { sql };
+      if (name === './db') return { sql };
       throw new Error(`Unexpected import: ${name}`);
     },
   });

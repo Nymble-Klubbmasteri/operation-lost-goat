@@ -3,6 +3,9 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import vm from 'node:vm';
+import * as neon from '@neondatabase/serverless';
+import * as drizzle from 'drizzle-orm';
+import { drizzle as createDrizzle } from 'drizzle-orm/neon-http';
 import ts from 'typescript';
 import * as effect from 'effect';
 import { z } from 'zod';
@@ -10,7 +13,7 @@ import { loadStreckAction } from '../streck-action.ts';
 import { postgresFixture } from './postgres.ts';
 
 const admin = randomUUID();
-const { psql, execute } = postgresFixture(`
+const { psql, query } = postgresFixture(`
   CREATE TABLE users (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(), balance integer NOT NULL, role text,
     is_admin boolean NOT NULL DEFAULT false
@@ -26,17 +29,40 @@ const { psql, execute } = postgresFixture(`
   INSERT INTO users (id, balance, role, is_admin) VALUES ('${admin}', 0, 'Marskalk', true);
 `);
 
+// Compile the real adapter's statements, then execute them against the PostgreSQL fixture.
+async function queryReceipt(statement: string, values: (string | number | boolean | null)[]) {
+  const id = await query(statement, values);
+  return { rows: id ? [{ id }] : [], rowCount: id ? 1 : 0, fields: [] };
+}
+
+const receiptClient = { query: queryReceipt } as unknown as neon.NeonQueryFunction<false, false>;
+const database = {} as typeof import('../../app/lib/db');
+vm.runInNewContext(
+  ts.transpileModule(readFileSync('app/lib/db.ts', 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText,
+  {
+    exports: database,
+    process: { env: { POSTGRES_URL: 'postgresql://fixture@localhost/fixture' } },
+    require(name: string) {
+      if (name === 'server-only') return {};
+      if (name === '@neondatabase/serverless') return neon;
+      if (name === 'drizzle-orm') return drizzle;
+      if (name === 'drizzle-orm/neon-http') {
+        return { drizzle: () => createDrizzle({ client: receiptClient }) };
+      }
+      throw new Error('Unexpected database dependency: ' + name);
+    },
+  },
+);
+
 function loadActions<T>(path: string, actor: string | null) {
   const exports = {} as T;
   const paths: string[] = [];
   let queries = 0;
-  const sql = async (
-    parts: TemplateStringsArray,
-    ...values: (string | number | boolean | null)[]
-  ) => {
+  const sql: typeof database.sql = (parts, ...values) => {
     queries++;
-    const id = await execute(parts, ...values);
-    return { rows: id ? [{ id }] : [] };
+    return database.sql(parts, ...values);
   };
   vm.runInNewContext(
     ts.transpileModule(readFileSync(path, 'utf8'), {
@@ -52,7 +78,7 @@ function loadActions<T>(path: string, actor: string | null) {
           return {
             auth: async () => (actor ? { user: { id: actor, isAdmin: actor === admin } } : null),
           };
-        if (name === '@vercel/postgres') return { sql };
+        if (name === './db') return { sql };
         if (name === 'next/cache') return { revalidatePath: (path: string) => paths.push(path) };
         if (name === 'next/navigation') {
           return {
@@ -99,14 +125,7 @@ async function member(balance = 100) {
 const balanceOf = (id: string) => psql(`SELECT balance FROM users WHERE id = '${id}'`);
 const auditFor = (id: string) =>
   psql(`SELECT type, value, admin_id FROM logs WHERE user_id = '${id}' ORDER BY type, value`);
-const buy = (id: string) =>
-  loadStreckAction(
-    async () => ({ user: { id } }),
-    async (parts, ...values) => {
-      const id = await execute(parts, ...values);
-      return { rows: id ? [{ id }] : [] };
-    },
-  );
+const buy = (id: string) => loadStreckAction(async () => ({ user: { id } }), database.sql);
 
 test('ordinary adjustments write once; concurrent retries and purchases preserve both changes', async () => {
   const id = await member();
