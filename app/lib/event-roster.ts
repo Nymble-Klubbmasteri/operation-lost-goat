@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { executeSql } from './db';
+import { getDb, runQuery } from './db';
 import { Data, Effect, Schema } from 'effect';
 import { unstable_noStore as noStore } from 'next/cache';
 
@@ -23,11 +23,13 @@ export const loadEventRoster = Effect.fn('loadEventRoster')(function* (
   const readError = (cause: unknown) => new EventRosterReadError({ cause });
   const result = yield* Effect.tryPromise({
     try: () =>
-      executeSql(sql`
+      runQuery(() =>
+        getDb().execute(sql`
       SELECT id, name, nickname
       FROM users
       WHERE id = ANY(string_to_array(${ids.join(',')}, ',')::uuid[])
     `),
+      ),
     catch: readError,
   });
   const members = yield* decodeRoster(result.rows).pipe(Effect.mapError(readError));

@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { executeSql } from './db';
+import { getDb, runQuery } from './db';
 import { Data, Effect, Schema } from 'effect';
 import { unstable_noStore as noStore } from 'next/cache';
 
@@ -34,7 +34,8 @@ export const loadLeaderboards = Effect.fn('loadLeaderboards')(function* (now = n
   // Global totals include ledger entries from users outside the ranked roles.
   const result = yield* Effect.tryPromise({
     try: () =>
-      executeSql(sql`
+      runQuery(() =>
+        getDb().execute(sql`
       WITH counts_by_user AS (
         SELECT user_id,
           SUM(num_streck) AS all_time,
@@ -78,6 +79,7 @@ export const loadLeaderboards = Effect.fn('loadLeaderboards')(function* (now = n
         ROUND(totals.all_time / (CURRENT_DATE - DATE '2025-05-22' + 1), 2)::float AS "averagePerDay"
       FROM totals CROSS JOIN lists
     `),
+      ),
     catch: readError,
   });
 

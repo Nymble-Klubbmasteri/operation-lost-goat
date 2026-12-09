@@ -25,10 +25,11 @@ export function drizzleExecutor<Value, Result>(
   run: (statement: string, values: Value[]) => Promise<Result>,
 ) {
   const dialect = new PgDialect();
-  return {
-    executeSql(query: SQL) {
+  const db = {
+    execute(query: SQL) {
       const { sql, params } = dialect.sqlToQuery(query);
       return run(sql, params as Value[]);
     },
   };
+  return { getDb: () => db, runQuery: <T>(query: () => PromiseLike<T>) => query() };
 }

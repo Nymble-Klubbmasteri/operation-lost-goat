@@ -19,7 +19,7 @@ const buy = loadStreckAction(
   drizzleExecutor(async (statement, values: Parameters<typeof query>[1]) => {
     const id = await query(statement, values);
     return { rows: id ? [{ id }] : [] };
-  }).executeSql,
+  }),
 );
 
 async function reset(balance: number, price: number | string | undefined, role = 'Marskalk') {

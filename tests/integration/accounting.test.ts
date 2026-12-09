@@ -63,9 +63,14 @@ function loadActions<T>(path: string, actor: string | null) {
   const exports = {} as T;
   const paths: string[] = [];
   let queries = 0;
-  const executeSql: typeof database.executeSql = (statement) => {
-    queries++;
-    return database.executeSql(statement);
+  const countedDatabase = {
+    ...database,
+    getDb: () => ({
+      execute(statement: drizzle.SQL) {
+        queries++;
+        return database.getDb().execute(statement);
+      },
+    }),
   };
   vm.runInNewContext(
     ts.transpileModule(readFileSync(path, 'utf8'), {
@@ -81,7 +86,7 @@ function loadActions<T>(path: string, actor: string | null) {
           return {
             auth: async () => (actor ? { user: { id: actor, isAdmin: actor === admin } } : null),
           };
-        if (name === './db') return { executeSql };
+        if (name === './db') return countedDatabase;
         if (name === 'drizzle-orm') return drizzle;
         if (name === 'next/cache') return { revalidatePath: (path: string) => paths.push(path) };
         if (name === 'next/navigation') {
@@ -130,7 +135,7 @@ async function member(balance = 100) {
 const balanceOf = (id: string) => psql(`SELECT balance FROM users WHERE id = '${id}'`);
 const auditFor = (id: string) =>
   psql(`SELECT type, value, admin_id FROM logs WHERE user_id = '${id}' ORDER BY type, value`);
-const buy = (id: string) => loadStreckAction(async () => ({ user: { id } }), database.executeSql);
+const buy = (id: string) => loadStreckAction(async () => ({ user: { id } }), database);
 
 test('ordinary adjustments write once; concurrent retries and purchases preserve both changes', async () => {
   const id = await member();

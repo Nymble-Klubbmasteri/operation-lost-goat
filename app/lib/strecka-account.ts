@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { executeSql } from './db';
+import { getDb, runQuery } from './db';
 import { Data, Effect, Schema } from 'effect';
 import { unstable_noStore as noStore } from 'next/cache';
 
@@ -24,7 +24,8 @@ export const loadStreckaAccount = Effect.fn('loadStreckaAccount')(function* (id:
   const readError = (cause: unknown) => new StreckaAccountReadError({ cause });
   const result = yield* Effect.tryPromise({
     try: () =>
-      executeSql(sql`
+      runQuery(() =>
+        getDb().execute(sql`
       WITH account AS (
         SELECT id, balance,
           role IN ('Marskalk', 'WraQ', 'Qnekt') AS show_balance,
@@ -55,6 +56,7 @@ export const loadStreckaAccount = Effect.fn('loadStreckaAccount')(function* (id:
           OR (account.show_flipper AND key = 'flipper_kod')
       ) AS visible_settings
     `),
+      ),
     catch: readError,
   });
 

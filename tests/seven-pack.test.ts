@@ -8,10 +8,10 @@ const session = { user: { id: randomUUID() } };
 
 test('unauthenticated or invalid purchases do not hit the database', async () => {
   let calls = 0;
-  const sql = async () => calls++;
-  await assert.rejects(loadStreckAction(async () => null, sql)(1, randomUUID()), /sign in/);
+  const database = drizzleExecutor(async () => calls++);
+  await assert.rejects(loadStreckAction(async () => null, database)(1, randomUUID()), /sign in/);
   // The action can receive untyped input from a stale or malformed form submission.
-  const buy = loadStreckAction(async () => session, sql) as (
+  const buy = loadStreckAction(async () => session, database) as (
     amount: unknown,
     id: string,
   ) => Promise<{ id: string }>;
@@ -30,7 +30,7 @@ test('a normal purchase returns a receipt after one database query', async () =>
     drizzleExecutor(async (_query, values) => {
       calls.push(values);
       return { rows: [{ id: purchaseId }] };
-    }).executeSql,
+    }),
   );
   assert.deepEqual(await buy(1, purchaseId), { id: purchaseId });
   assert.equal(calls.length, 1);

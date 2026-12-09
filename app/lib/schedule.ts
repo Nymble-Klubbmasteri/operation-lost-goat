@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { executeSql } from './db';
+import { getDb, runQuery } from './db';
 import { Data, Effect, Schema } from 'effect';
 import { unstable_noStore as noStore } from 'next/cache';
 import { CalendarDate } from './calendar-date';
@@ -27,7 +27,8 @@ export const loadSchedule = Effect.fn('loadSchedule')(function* (
   const readError = (cause: unknown) => new ScheduleReadError({ cause });
   const result = yield* Effect.tryPromise({
     try: () =>
-      executeSql(sql`
+      runQuery(() =>
+        getDb().execute(sql`
       SELECT id, name, events.date, type, start_work_time
       FROM events
       WHERE ${userId} = ANY(workers)
@@ -35,6 +36,7 @@ export const loadSchedule = Effect.fn('loadSchedule')(function* (
           OR events.date >= ${stockholmCalendarDate(now)}::date)
       ORDER BY events.date DESC, id
     `),
+      ),
     catch: readError,
   });
 

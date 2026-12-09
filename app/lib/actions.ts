@@ -2,7 +2,7 @@
 
 import { sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
-import { executeSql } from './db';
+import { getDb, runQuery } from './db';
 import { z } from 'zod';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
@@ -140,14 +140,16 @@ export async function createUser(prevState: UserState, formData: FormData) {
   const hashedPassword = await bcrypt.hash(password, 10);
 
   try {
-    const created = await executeSql(sql`
+    const created = await runQuery(() =>
+      getDb().execute(sql`
       INSERT INTO users (name, email, password, balance, role, is_admin, title, nickname, priority)
       SELECT ${name}, ${email}, ${hashedPassword}, ${balance}::integer, ${role}, ${isAdmin}::boolean, ${title}, ${nickname}, 10
       WHERE EXISTS (
         SELECT 1 FROM users a WHERE a.id = ${actor.id} AND a.is_admin
       )
       RETURNING id
-    `);
+    `),
+    );
     if (!created.rows[0]) {
       return { message: 'Användaren kunde inte skapas. Kontrollera din behörighet.' };
     }
@@ -194,18 +196,22 @@ export async function createOrUpdateTimeReport(
   const { start_time, end_time } = validatedFields.data;
   try {
     if (create) {
-      await executeSql(sql`
+      await runQuery(() =>
+        getDb().execute(sql`
         INSERT INTO time_reports (event_id, user_id, start_time, end_time)
         VALUES (${event_id}, ${user_id}, ${start_time}, ${end_time})
-      `);
+      `),
+      );
     } else {
-      await executeSql(sql`
+      await runQuery(() =>
+        getDb().execute(sql`
         UPDATE time_reports
         SET 
           start_time = ${start_time},
           end_time = ${end_time}
         WHERE (event_id = ${event_id}) AND (user_id = ${user_id})
-      `);
+      `),
+      );
     }
   } catch (error) {
     reportUnexpectedError(error);
@@ -235,7 +241,8 @@ export async function createOrUpdateItem(id: number | null, _: any, formData: Fo
   const { name, price, price_l2, type } = validatedFields.data;
   try {
     if (id) {
-      await executeSql(sql`
+      await runQuery(() =>
+        getDb().execute(sql`
         UPDATE items
         SET
           name = ${name},
@@ -243,12 +250,15 @@ export async function createOrUpdateItem(id: number | null, _: any, formData: Fo
           price_l2 = ${price_l2},
           type = ${type}
         WHERE id = ${id}
-      `);
+      `),
+      );
     } else {
-      await executeSql(sql`
+      await runQuery(() =>
+        getDb().execute(sql`
         INSERT INTO items (name, price, price_l2, type)
         VALUES (${name}, ${price}, ${price_l2}, ${type})
-      `);
+      `),
+      );
     }
   } catch (error) {
     reportUnexpectedError(error);
@@ -278,10 +288,12 @@ export async function createPicklistItem(event_id: string, _: any, formData: For
   const { item_id, count } = validatedFields.data;
 
   try {
-    await executeSql(sql`
+    await runQuery(() =>
+      getDb().execute(sql`
       INSERT INTO picklist_items (event_id, item_id, count)
       VALUES (${event_id}, ${item_id}, ${count})
-    `);
+    `),
+    );
   } catch (error) {
     reportUnexpectedError(error);
     return { message: 'Database failed to create picklist item' };
@@ -312,12 +324,14 @@ export async function updatePicklistItem(
   const { count } = validatedFields.data;
 
   try {
-    await executeSql(sql`
+    await runQuery(() =>
+      getDb().execute(sql`
       UPDATE picklist_items
       SET
         count = ${count}
       WHERE (event_id = ${event_id}) AND (item_id = ${item_id})
-    `);
+    `),
+    );
   } catch (error) {
     reportUnexpectedError(error);
     return { message: 'Database failed to update picklist item' };
@@ -354,7 +368,8 @@ export async function updateUser(id: string, _: UserState, formData: FormData) {
     validatedFields.data;
   try {
     const hashedPassword = password.length >= 6 ? await bcrypt.hash(password, 10) : null;
-    const updated = await executeSql(sql`
+    const updated = await runQuery(() =>
+      getDb().execute(sql`
       UPDATE users SET name = ${name}, email = ${email.toLowerCase()},
         password = COALESCE(${hashedPassword}::text, password), role = ${role}, is_admin = ${isAdmin},
         nickname = ${nickname}, title = ${title}, priority = ${priority || 10}, food_pref = ${food_pref}
@@ -363,7 +378,8 @@ export async function updateUser(id: string, _: UserState, formData: FormData) {
           SELECT 1 FROM users a WHERE a.id = ${actor.id} AND a.is_admin
         )
       RETURNING id
-    `);
+    `),
+    );
     if (!updated.rows[0]) {
       return { message: 'Användaren kunde inte sparas. Kontrollera din behörighet.' };
     }
@@ -422,7 +438,8 @@ export async function updateProfile(prevState: UserState, formData: FormData) {
   const hashedPassword = password.length >= 6 ? await bcrypt.hash(password, 10) : null;
   let updated = false;
   try {
-    const result = await executeSql(sql`
+    const result = await runQuery(() =>
+      getDb().execute(sql`
       UPDATE users
       SET
         name = ${name},
@@ -436,7 +453,8 @@ export async function updateProfile(prevState: UserState, formData: FormData) {
         image_chaotic_url = COALESCE(${chaoticUrl}::text, image_chaotic_url)
       WHERE id = ${id}
       RETURNING id
-    `);
+    `),
+    );
     updated = result.rowCount === 1;
   } catch (error) {
     reportUnexpectedError(error);
@@ -454,8 +472,8 @@ export async function updateEvent(id: string, _: EventEditorState, formData: For
 export async function deleteUser(id: string) {
   await requireAdmin();
   try {
-    await executeSql(sql`DELETE FROM time_reports WHERE user_id = ${id}`);
-    await executeSql(sql`DELETE FROM users WHERE id = ${id}`);
+    await runQuery(() => getDb().execute(sql`DELETE FROM time_reports WHERE user_id = ${id}`));
+    await runQuery(() => getDb().execute(sql`DELETE FROM users WHERE id = ${id}`));
     revalidatePath('/dasboard/admin/users');
   } catch (error) {
     reportUnexpectedError(error);
@@ -468,9 +486,9 @@ export async function deleteUser(id: string) {
 export async function deleteEvent(id: string) {
   await requireAdmin();
   try {
-    await executeSql(sql`DELETE FROM picklist_items WHERE event_id = ${id}`);
-    await executeSql(sql`DELETE FROM time_reports WHERE event_id = ${id}`);
-    await executeSql(sql`DELETE FROM events WHERE id = ${id}`);
+    await runQuery(() => getDb().execute(sql`DELETE FROM picklist_items WHERE event_id = ${id}`));
+    await runQuery(() => getDb().execute(sql`DELETE FROM time_reports WHERE event_id = ${id}`));
+    await runQuery(() => getDb().execute(sql`DELETE FROM events WHERE id = ${id}`));
     revalidatePath('/dasboard/admin/events');
   } catch (error) {
     reportUnexpectedError(error);
@@ -483,7 +501,7 @@ export async function deleteEvent(id: string) {
 export async function deleteItem(id: number) {
   await requireAdmin();
   try {
-    await executeSql(sql`DELETE FROM items WHERE id = ${id}`);
+    await runQuery(() => getDb().execute(sql`DELETE FROM items WHERE id = ${id}`));
     revalidatePath('/dasboard/admin/items');
   } catch (error) {
     reportUnexpectedError(error);
@@ -496,8 +514,10 @@ export async function deleteItem(id: number) {
 export async function deletePicklistItem(event_id: string, item_id: number) {
   await requireAdmin();
   try {
-    await executeSql(
-      sql`DELETE FROM picklist_items WHERE event_id = ${event_id} AND item_id = ${item_id}`,
+    await runQuery(() =>
+      getDb().execute(
+        sql`DELETE FROM picklist_items WHERE event_id = ${event_id} AND item_id = ${item_id}`,
+      ),
     );
     revalidatePath(`/dasboard/admin/events/${event_id}/picklist`);
   } catch (error) {
@@ -523,19 +543,22 @@ export async function authenticate(prevState: string | undefined, formData: Form
 export async function AddUserToEvent(event_id: string, user_id: string) {
   const session = await auth();
   if (!session || session.user.id !== user_id) redirect('/dashboard/events');
-  const { rows } = await executeSql<{
-    type: number;
-    workers: string[];
-    sought_workers: number;
-  }>(sql`
+  const { rows } = await runQuery(() =>
+    getDb().execute<{
+      type: number;
+      workers: string[];
+      sought_workers: number;
+    }>(sql`
     SELECT type, workers, sought_workers FROM events WHERE id = ${event_id}
-  `);
+  `),
+  );
   const event = rows[0];
   if (!event || !canViewEvent(session.user.role, event.type)) redirect('/dashboard/events');
 
   try {
     if (event.workers.length >= event.sought_workers) {
-      await executeSql(sql`
+      await runQuery(() =>
+        getDb().execute(sql`
         UPDATE events
         SET reserves = 
           CASE 
@@ -544,9 +567,11 @@ export async function AddUserToEvent(event_id: string, user_id: string) {
             ELSE reserves 
           END
         WHERE id = ${event_id}::uuid;
-      `);
+      `),
+      );
     } else {
-      await executeSql(sql`
+      await runQuery(() =>
+        getDb().execute(sql`
         UPDATE events
         SET workers = 
           CASE 
@@ -555,7 +580,8 @@ export async function AddUserToEvent(event_id: string, user_id: string) {
             ELSE workers 
           END
         WHERE id = ${event_id}::uuid;
-      `);
+      `),
+      );
     }
   } catch (error) {
     throw new Error('Failed adding user to event', { cause: error });
@@ -568,10 +594,12 @@ export async function RemoveUserFromEvent(event_id: string, user_id: string) {
   if (!session || session.user.id !== user_id) redirect('/dashboard/events');
   try {
     // Step 1: Fetch current workers and reserves
-    const result = await executeSql<{
-      workers: string[];
-      reserves: string[];
-    }>(sql`SELECT workers, reserves FROM events WHERE id = ${event_id}::uuid`);
+    const result = await runQuery(() =>
+      getDb().execute<{
+        workers: string[];
+        reserves: string[];
+      }>(sql`SELECT workers, reserves FROM events WHERE id = ${event_id}::uuid`),
+    );
 
     const { workers, reserves } = result.rows[0];
 
@@ -579,22 +607,26 @@ export async function RemoveUserFromEvent(event_id: string, user_id: string) {
     const wasInReserves = reserves.includes(user_id);
 
     // Step 2: Remove user from both arrays
-    await executeSql(sql`
+    await runQuery(() =>
+      getDb().execute(sql`
       UPDATE events
       SET workers = array_remove(workers, ${user_id}::uuid),
           reserves = array_remove(reserves, ${user_id}::uuid)
       WHERE id = ${event_id}::uuid
-    `);
+    `),
+    );
 
     // Step 3: Promote a reserve if user was removed from workers only
     if (wasInWorkers && !wasInReserves && reserves.length > 0) {
       const promotedUser = reserves[0];
-      await executeSql(sql`
+      await runQuery(() =>
+        getDb().execute(sql`
         UPDATE events
         SET workers = array_append(workers, ${promotedUser}::uuid),
             reserves = array_remove(reserves, ${promotedUser}::uuid)
         WHERE id = ${event_id}::uuid
-      `);
+      `),
+      );
     }
 
     revalidatePath(`/dashboard/events/${event_id}/see`);
@@ -607,10 +639,12 @@ export async function AdminRemoveUserFromEvent(event_id: string, user_id: string
   await requireAdmin();
   try {
     // Step 1: Fetch current workers and reserves
-    const result = await executeSql<{
-      workers: string[];
-      reserves: string[];
-    }>(sql`SELECT workers, reserves FROM events WHERE id = ${event_id}::uuid`);
+    const result = await runQuery(() =>
+      getDb().execute<{
+        workers: string[];
+        reserves: string[];
+      }>(sql`SELECT workers, reserves FROM events WHERE id = ${event_id}::uuid`),
+    );
 
     const { workers, reserves } = result.rows[0];
 
@@ -618,22 +652,26 @@ export async function AdminRemoveUserFromEvent(event_id: string, user_id: string
     const wasInReserves = reserves.includes(user_id);
 
     // Step 2: Remove user from both arrays if present
-    await executeSql(sql`
+    await runQuery(() =>
+      getDb().execute(sql`
       UPDATE events
       SET workers = array_remove(workers, ${user_id}::uuid),
           reserves = array_remove(reserves, ${user_id}::uuid)
       WHERE id = ${event_id}::uuid
-    `);
+    `),
+    );
 
     // Step 3: Promote first user from reserves if user was removed from workers and reserves still has users
     if (wasInWorkers && !wasInReserves && reserves.length > 0) {
       const promotedUser = reserves[0];
-      await executeSql(sql`
+      await runQuery(() =>
+        getDb().execute(sql`
         UPDATE events
         SET workers = array_append(workers, ${promotedUser}::uuid),
             reserves = array_remove(reserves, ${promotedUser}::uuid)
         WHERE id = ${event_id}::uuid
-      `);
+      `),
+      );
     }
 
     revalidatePath(`/dashboard/admin/events/${event_id}/edit`);
@@ -646,11 +684,13 @@ export async function AdminRemoveUserFromEvent(event_id: string, user_id: string
 
 export async function updateSetting(key: string, value: string) {
   await requireAdmin();
-  await executeSql(sql`
+  await runQuery(() =>
+    getDb().execute(sql`
     UPDATE settings
     SET value = ${value}
     WHERE key = ${key}
-  `);
+  `),
+  );
   revalidatePath('/dashboard/admin/administration');
   redirect('/dashboard/admin/administration');
 }
@@ -659,12 +699,13 @@ export async function resetStrecklistaPermanent() {
   await requireAdmin();
   //scaaaaarrryyyyy
   try {
-    await executeSql(sql`DROP TABLE IF EXISTS streck`);
-    await executeSql(sql`DROP TABLE IF EXISTS logs`);
-    await executeSql(sql`CREATE EXTENSION IF NOT EXISTS "uuid-ossp"`);
+    await runQuery(() => getDb().execute(sql`DROP TABLE IF EXISTS streck`));
+    await runQuery(() => getDb().execute(sql`DROP TABLE IF EXISTS logs`));
+    await runQuery(() => getDb().execute(sql`CREATE EXTENSION IF NOT EXISTS "uuid-ossp"`));
 
     // create the "streck" table if it doesnt exist
-    await executeSql(sql`
+    await runQuery(() =>
+      getDb().execute(sql`
       CREATE TABLE IF NOT EXISTS streck (
         id UUID DEFAULT uuid_generate_v4() PRIMARY KEY,
         user_id UUID NOT NULL,
@@ -672,14 +713,18 @@ export async function resetStrecklistaPermanent() {
         num_streck INT,
         amount INT
       )
-    `);
-    await executeSql(sql`
+    `),
+    );
+    await runQuery(() =>
+      getDb().execute(sql`
       UPDATE users
       SET
         balance = 0
-    `);
+    `),
+    );
 
-    await executeSql(sql`
+    await runQuery(() =>
+      getDb().execute(sql`
     CREATE TABLE IF NOT EXISTS logs(
       id UUID DEFAULT uuid_generate_v4() PRIMARY KEY,
       user_id UUID NOT NULL,
@@ -688,7 +733,8 @@ export async function resetStrecklistaPermanent() {
       value TEXT,
       time DATE DEFAULT NOW()
     );
-    `);
+    `),
+    );
   } catch (error) {
     reportUnexpectedError(error);
   }
