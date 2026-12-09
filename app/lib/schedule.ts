@@ -1,4 +1,4 @@
-import { sql } from '@vercel/postgres';
+import { sql } from './db';
 import { Data, Effect, Schema } from 'effect';
 import { unstable_noStore as noStore } from 'next/cache';
 import { CalendarDate } from './calendar-date';

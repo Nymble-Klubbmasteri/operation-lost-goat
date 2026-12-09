@@ -16,18 +16,6 @@ export type User = {
   food_pref: string;
 };
 
-export type DisplayUser = {
-  name: string;
-  image_nice_url: string;
-  image_chaotic_url: string;
-  role: string;
-  likes: string;
-  dislikes: string;
-  nickname: string;
-  title: string;
-  priority: number;
-};
-
 export type DisplayEvent = {
   name: string;
   date: string;

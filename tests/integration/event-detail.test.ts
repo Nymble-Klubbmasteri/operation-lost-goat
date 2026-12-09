@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import vm from 'node:vm';
 import * as effect from 'effect';
+import * as drizzle from 'drizzle-orm';
+import * as schema from '../../app/lib/db-schema.ts';
 import ts from 'typescript';
 import { postgresFixture } from './postgres.ts';
 
@@ -37,9 +39,11 @@ function load<Exports>(path: string) {
       exports,
       require(name: string) {
         if (name === 'effect') return effect;
+        if (name === 'drizzle-orm') return drizzle;
+        if (name === './db-schema') return schema;
         if (name === 'next/cache') return { unstable_noStore() {} };
         if (name === './report-unexpected-error') return { reportUnexpectedError: assert.fail };
-        assert.equal(name, '@vercel/postgres');
+        assert.equal(name, './db');
         return {
           async sql(parts: TemplateStringsArray, ...values: (string | null)[]) {
             const statement = parts.reduce(

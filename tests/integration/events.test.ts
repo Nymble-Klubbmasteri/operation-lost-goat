@@ -7,6 +7,8 @@ import vm from 'node:vm';
 import { types } from '@vercel/postgres';
 import ts from 'typescript';
 
+import * as drizzle from 'drizzle-orm';
+import { PgDialect } from 'drizzle-orm/pg-core';
 import * as effect from 'effect';
 import { z } from 'zod';
 import { postgresFixture } from './postgres.ts';
@@ -223,26 +225,26 @@ test('PostgreSQL filters member event pages before counting and paginating', asy
       effect,
       'next/cache': { unstable_noStore() {} },
       './event-visibility': visibility,
-      '@vercel/postgres': {
-        sql: {
-          async query(statement: string, values: (string | number | boolean)[]) {
-            reads++;
-            const rows = await query(
-              `SELECT row_to_json(result) FROM (${statement}) AS result`,
-              values,
-            );
-            return {
-              rows: rows.split('\n').map((line) => {
-                const { current_page, total_pages, date, ...event } = JSON.parse(line);
-                return {
-                  ...event,
-                  current_page: String(current_page),
-                  total_pages: String(total_pages),
-                  date: date === null ? null : parseDate(date),
-                };
-              }),
-            };
-          },
+      'drizzle-orm': drizzle,
+      './db': {
+        async executeSql(statement: drizzle.SQL) {
+          reads++;
+          const { sql, params } = new PgDialect().sqlToQuery(statement);
+          const rows = await query(
+            `SELECT row_to_json(result) FROM (${sql}) AS result`,
+            params as (string | number | boolean)[],
+          );
+          return {
+            rows: rows.split('\n').map((line) => {
+              const { current_page, total_pages, date, ...event } = JSON.parse(line);
+              return {
+                ...event,
+                current_page: String(current_page),
+                total_pages: String(total_pages),
+                date: date === null ? null : parseDate(date),
+              };
+            }),
+          };
         },
       },
     },

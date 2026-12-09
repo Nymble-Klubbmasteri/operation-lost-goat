@@ -27,7 +27,7 @@ function readSchedule(
   vm.runInNewContext(source, {
     exports,
     require(name: string) {
-      if (name === '@vercel/postgres') return { sql };
+      if (name === './db') return { sql };
       if (name === 'next/cache') return { unstable_noStore() {} };
       if (name === 'effect') return effect;
       if (name === './calendar-date') return calendarDate;

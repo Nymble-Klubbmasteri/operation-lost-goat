@@ -1,4 +1,5 @@
-import { sql } from '@vercel/postgres';
+import { sql } from 'drizzle-orm';
+import { executeSql } from './db';
 import { Data, Effect, Schema } from 'effect';
 import { unstable_noStore as noStore } from 'next/cache';
 import { canViewRestrictedEvents } from './event-visibility';
@@ -56,29 +57,32 @@ export const loadVisibleEvents = Effect.fn('loadVisibleEvents')(function* (
   if (!role) return { ...view, events: [], currentPage: 1, totalPages: 0 };
 
   const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-  const column = sort === 'name' ? 'name' : 'date';
-  const direction = order === 'DESC' ? 'DESC' : 'ASC';
+  const column = sql.identifier(sort === 'name' ? 'name' : 'date');
+  const direction = order === 'DESC' ? sql`DESC` : sql`ASC`;
+  const pattern = `%${query}%`;
+  const canViewRestricted = canViewRestrictedEvents(role);
   const readError = (cause: unknown) => new EventListReadError({ cause });
   const result = yield* Effect.tryPromise({
     try: () =>
-      sql.query(
-        `WITH matching AS NOT MATERIALIZED (
-           SELECT id, name, date, type FROM events
-           WHERE name ILIKE $1 AND date > $2 AND ($3::boolean OR type IS DISTINCT FROM 3)
-         ), page_count AS (
-           SELECT (COUNT(*) + $5::integer - 1) / $5::integer AS total_pages FROM matching
-         ), bounds AS (
-           SELECT total_pages, LEAST($4::bigint, GREATEST(1, total_pages)) AS current_page
-           FROM page_count
-         ), page_events AS (
-           SELECT id, name, date, type FROM matching ORDER BY ${column} ${direction}, id ASC
-           LIMIT $5 OFFSET (SELECT (current_page - 1) * $5 FROM bounds)
-         )
-         SELECT bounds.current_page, bounds.total_pages, page_events.*
-         FROM bounds LEFT JOIN page_events ON TRUE
-         ORDER BY page_events.${column} ${direction}, page_events.id ASC`,
-        [`%${query}%`, cutoff, canViewRestrictedEvents(role), page, PAGE_SIZE],
-      ),
+      executeSql(sql`
+      WITH matching AS NOT MATERIALIZED (
+        SELECT id, name, date, type FROM events
+        WHERE name ILIKE ${pattern} AND date > ${cutoff}
+          AND (${canViewRestricted}::boolean OR type IS DISTINCT FROM 3)
+      ), page_count AS (
+        SELECT (COUNT(*) + ${PAGE_SIZE}::integer - 1) / ${PAGE_SIZE}::integer AS total_pages
+        FROM matching
+      ), bounds AS (
+        SELECT total_pages, LEAST(${page}::bigint, GREATEST(1, total_pages)) AS current_page
+        FROM page_count
+      ), page_events AS (
+        SELECT id, name, date, type FROM matching ORDER BY ${column} ${direction}, id ASC
+        LIMIT ${PAGE_SIZE} OFFSET (SELECT (current_page - 1) * ${PAGE_SIZE}::integer FROM bounds)
+      )
+      SELECT bounds.current_page, bounds.total_pages, page_events.*
+      FROM bounds LEFT JOIN page_events ON TRUE
+      ORDER BY page_events.${column} ${direction}, page_events.id ASC
+    `),
     catch: readError,
   });
 

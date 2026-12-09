@@ -1,14 +1,13 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { types } from '@neondatabase/serverless';
 import { test } from 'node:test';
 import vm from 'node:vm';
 import * as effect from 'effect';
 import ts from 'typescript';
 import { postgresFixture } from './postgres.ts';
 
-const requirePostgres = createRequire(import.meta.resolve('@vercel/postgres'));
-const parseDate = requirePostgres('@neondatabase/serverless').types.getTypeParser(1082);
+const parseDate = types.getTypeParser(1082);
 const source = ts.transpileModule(readFileSync('app/lib/paid-event-export.ts', 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
@@ -20,7 +19,7 @@ function readPaidEvents(
   vm.runInNewContext(source, {
     exports,
     require(name: string) {
-      if (name === '@vercel/postgres') return { sql };
+      if (name === './db') return { sql };
       if (name === 'next/cache') return { unstable_noStore() {} };
       if (name === 'effect') return effect;
       throw new Error(`Unexpected dependency: ${name}`);

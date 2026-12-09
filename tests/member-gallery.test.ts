@@ -8,7 +8,7 @@ import { elements } from './elements.ts';
 import ts from 'typescript';
 
 type Member = Pick<
-  import('../app/lib/definitions').DisplayUser,
+  import('../app/lib/data').DisplayUser,
   'name' | 'role' | 'nickname' | 'image_nice_url' | 'image_chaotic_url'
 >;
 type GalleryProps = {

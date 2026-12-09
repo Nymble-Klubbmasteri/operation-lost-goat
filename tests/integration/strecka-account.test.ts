@@ -17,7 +17,7 @@ function readAccount(
   vm.runInNewContext(source, {
     exports,
     require(name: string) {
-      if (name === '@vercel/postgres') return { sql };
+      if (name === './db') return { sql };
       if (name === 'next/cache') return { unstable_noStore() {} };
       if (name === 'effect') return effect;
       throw new Error(`Unexpected dependency: ${name}`);

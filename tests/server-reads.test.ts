@@ -33,7 +33,7 @@ function readRoster(
 ) {
   const { loadEventRoster } = load<typeof import('../app/lib/event-roster')>(
     readFileSync('app/lib/event-roster.ts', 'utf8'),
-    { effect, '@vercel/postgres': { sql }, 'next/cache': { unstable_noStore() {} } },
+    { effect, './db': { sql }, 'next/cache': { unstable_noStore() {} } },
   );
   return (workers: readonly string[], reserves: readonly string[]) =>
     effect.Effect.runPromise(loadEventRoster(workers, reserves));

@@ -23,7 +23,7 @@ let timeReport;
 
 function queryRows(query, params) {
   if (/FROM users\s+WHERE email/i.test(query)) return params[0] === member.email ? [member] : [];
-  if (/^SELECT role, is_admin AS "isAdmin"/i.test(query)) {
+  if (/^SELECT role, is_admin AS isAdmin/i.test(query)) {
     const permissions = JSON.parse(readFileSync(process.env.SMOKE_PERMISSIONS_PATH, 'utf8'));
     return params[0] === member.id ? [permissions] : [];
   }
@@ -60,6 +60,18 @@ function queryRows(query, params) {
   if (/users.balance/i.test(query)) return [{ balance: member.balance }];
   if (/average_streck_per_day/i.test(query)) return [{ average_streck_per_day: '0' }];
   if (/SUM\(num_streck\)/i.test(query)) return [{ streck_count: '0' }];
+  if (/WITH matching AS NOT MATERIALIZED .*FROM events/i.test(query)) {
+    return [
+      {
+        current_page: '1',
+        total_pages: '1',
+        id: '00000000-0000-4000-8000-000000000013',
+        name: 'Fixture Listed Event',
+        date: '2099-12-01',
+        type: 4,
+      },
+    ];
+  }
   if (/WITH matching AS NOT MATERIALIZED/i.test(query)) {
     return [
       {
@@ -171,12 +183,20 @@ const fetch = globalThis.fetch;
 globalThis.fetch = async (input, init) => {
   const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
   if (url.hostname !== 'api.example.test') return fetch(input, init);
-  assert.equal(new Headers(init.headers).get('neon-connection-string'), process.env.POSTGRES_URL);
+  const connection = new URL(new Headers(init.headers).get('neon-connection-string'));
+  if (
+    connection.searchParams
+      .get('application_name')
+      ?.startsWith('pkg:npm/%40neondatabase/serverless@')
+  ) {
+    connection.searchParams.delete('application_name');
+  }
+  assert.equal(connection.href, new URL(process.env.POSTGRES_URL).href);
   if (/WITH counts_by_user AS/i.test(init.body)) return leaderboardResponse();
   if (/AS visible_settings/i.test(init.body)) return streckaAccountResponse(JSON.parse(init.body));
   if (/= ANY\(workers\)/i.test(init.body)) return scheduleResponse(JSON.parse(init.body));
   const { query, params } = JSON.parse(init.body);
-  const rows = queryRows(query.replace(/\s+/g, ' ').trim(), params);
+  const rows = queryRows(query.replaceAll('"', '').replace(/\s+/g, ' ').trim(), params);
   const columns = Object.keys(rows[0] ?? {});
   const fieldType = (value) => {
     if (typeof value === 'boolean') return 16;
@@ -194,7 +214,7 @@ globalThis.fetch = async (input, init) => {
     rowCount: rows.length,
     fields: columns.map((name) => ({
       name,
-      dataTypeID: name === 'item' ? 3802 : fieldType(rows[0][name]),
+      dataTypeID: name === 'item' ? 3802 : name === 'date' ? 1082 : fieldType(rows[0][name]),
     })),
     rows: rows.map((row) => columns.map((name) => encodeValue(row[name]))),
   });

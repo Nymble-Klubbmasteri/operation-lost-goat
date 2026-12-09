@@ -4,14 +4,12 @@ import { test } from 'node:test';
 import vm from 'node:vm';
 import ts from 'typescript';
 
-const source = readFileSync('app/lib/data.ts', 'utf8');
-const parsed = ts.createSourceFile('data.ts', source, ts.ScriptTarget.Latest, true);
-const declaration = parsed.statements.find(
-  (node) => ts.isFunctionDeclaration(node) && node.name?.text === 'fetchMembersByRole',
-);
-assert.ok(declaration);
-const compiled = ts.transpileModule(declaration.getText(parsed), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS },
+import * as drizzle from 'drizzle-orm';
+import * as schema from '../app/lib/db-schema.ts';
+import { drizzleReads } from './drizzle-database.ts';
+
+const compiled = ts.transpileModule(readFileSync('app/lib/data.ts', 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
 const publicFields = [
   'name',
@@ -28,13 +26,27 @@ const publicFields = [
 async function members(rows: Record<string, unknown>[], role = 'Marskalk') {
   const exports = {} as typeof import('../app/lib/data');
   const queries: { statement: string; values: unknown[] }[] = [];
+  const db = drizzleReads(async (statement, values) => {
+    queries.push({ statement, values });
+    const selection = statement.match(/SELECT([\s\S]*?)FROM "users"/i)?.[1];
+    assert.ok(selection);
+    const fields = selection.split(',').map((field) => field.trim().replaceAll('"', ''));
+    return {
+      rows: rows.map((row) => Object.fromEntries(fields.map((field) => [field, row[field]]))),
+    };
+  });
+  const dependencies: Record<string, unknown> = {
+    'next/cache': { unstable_noStore() {} },
+    'drizzle-orm': drizzle,
+    './db': db,
+    './db-schema': schema,
+    './report-unexpected-error': { reportUnexpectedError: assert.fail },
+  };
   vm.runInNewContext(compiled, {
     exports,
-    console,
-    noStore() {},
-    sql: async (parts: TemplateStringsArray, ...values: unknown[]) => {
-      queries.push({ statement: parts.join('?'), values });
-      return { rows };
+    require(name: string) {
+      assert.ok(name in dependencies, name);
+      return dependencies[name];
     },
   });
   return { result: await exports.fetchMembersByRole(role), queries };
@@ -50,7 +62,7 @@ test('public member data cannot serialize private user columns', async () => {
     email: 'private@example.test',
     password: 'private-hash',
     balance: 123,
-    admin: 'Yes',
+    is_admin: true,
     food_pref: 'private preference',
     future_private_column: 'private',
   };
@@ -59,12 +71,12 @@ test('public member data cannot serialize private user columns', async () => {
   assert.deepEqual(Object.keys(result[0]).sort(), [...publicFields].sort());
   assert.deepEqual(JSON.parse(JSON.stringify(result)), [publicMember]);
   assert.equal(JSON.stringify(row), before);
-  const projection = queries[0].statement.match(/SELECT([\s\S]*?)FROM users/i)?.[1];
+  const projection = queries[0].statement.match(/SELECT([\s\S]*?)FROM "users"/i)?.[1];
   assert.ok(projection);
   assert.deepEqual(
     projection
       .split(',')
-      .map((field) => field.trim())
+      .map((field) => field.trim().replaceAll('"', ''))
       .sort(),
     [...publicFields].sort(),
   );
@@ -75,7 +87,7 @@ test('member role remains bound and ordering remains by priority', async () => {
   const { queries } = await members([], role);
   assert.equal(queries[0].values[0], role);
   assert.ok(!queries[0].statement.includes(role));
-  assert.match(queries[0].statement, /ORDER BY priority ASC/);
+  assert.match(queries[0].statement, /ORDER BY "users"\."priority" ASC/i);
 });
 
 test('empty member groups and optional public fields retain their data shape', async () => {

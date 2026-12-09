@@ -242,6 +242,10 @@ test(
     assert.equal(catalogue.status, 200);
     assert.match(await catalogue.text(), /Fixture Soda/);
 
+    const events = await request('/dashboard/events?query=fixture');
+    assert.equal(events.status, 200);
+    assert.match(await events.text(), /Fixture Listed Event/);
+
     const schedule = await request('/dashboard/schedule');
     assert.equal(schedule.status, 200);
     const scheduleHtml = await schedule.text();
