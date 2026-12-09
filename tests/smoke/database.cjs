@@ -1,5 +1,6 @@
 // The production build uses the real Neon client. Reply only to this fixture's HTTP queries.
 const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
 
 const member = {
   id: '00000000-0000-4000-8000-000000000001',
@@ -7,8 +8,7 @@ const member = {
   email: 'fixture@example.test',
   // Precomputed bcrypt hash for the fictional password fixture-passphrase.
   password: '$2b$04$lvgKJ2V7gcTn6dFZZnkTue/hvQLKnlBAqNZm/8GGOgDP0gAVYaWoK',
-  role: 'Marskalk',
-  admin: 'No',
+  role: 'Qnekt',
   balance: '100',
   nickname: 'Fixture',
   image_nice_url: '',
@@ -19,10 +19,43 @@ const member = {
   priority: '10',
   food_pref: '',
 };
+let timeReport;
 
 function queryRows(query, params) {
-  if (/FROM users WHERE email/i.test(query)) return params[0] === member.email ? [member] : [];
+  if (/FROM users\s+WHERE email/i.test(query)) return params[0] === member.email ? [member] : [];
+  if (/^SELECT role, is_admin AS "isAdmin"/i.test(query)) {
+    const permissions = JSON.parse(readFileSync(process.env.SMOKE_PERMISSIONS_PATH, 'utf8'));
+    return params[0] === member.id ? [permissions] : [];
+  }
+  if (/^INSERT INTO users /i.test(query)) {
+    assert.match(query, /, is_admin,/);
+    assert.equal(params[1], 'new-admin@example.test');
+    assert.equal(params[5], 'true');
+    assert.match(query, /a\.is_admin/);
+    const permissions = JSON.parse(readFileSync(process.env.SMOKE_PERMISSIONS_PATH, 'utf8'));
+    return permissions.isAdmin && params[8] === member.id
+      ? [{ id: '258ca011-a297-4679-9889-11465f78ee02' }]
+      : [];
+  }
+  if (/^SELECT events.id,.*FROM events WHERE events.id/i.test(query)) {
+    const event = JSON.parse(readFileSync(process.env.SMOKE_EVENT_PATH, 'utf8'));
+    return event?.id === params[0] ? [event] : [];
+  }
+  if (/FROM time_reports/i.test(query)) {
+    return timeReport?.event_id === params[0] && timeReport?.user_id === params[1]
+      ? [timeReport]
+      : [];
+  }
+  if (/^INSERT INTO time_reports/i.test(query)) {
+    const [event_id, user_id, start_time, end_time] = params;
+    assert.equal(user_id, member.id);
+    timeReport = { event_id, user_id, start_time, end_time };
+    return [];
+  }
   if (/FROM users\s+WHERE users.id/i.test(query)) return params[0] === member.id ? [member] : [];
+  if (/^SELECT id, name FROM users\s*$/i.test(query)) {
+    return [{ id: member.id, name: member.name }];
+  }
   if (/FROM\s+settings/i.test(query)) return [{ value: '0700000000' }];
   if (/users.balance/i.test(query)) return [{ balance: member.balance }];
   if (/average_streck_per_day/i.test(query)) return [{ average_streck_per_day: '0' }];
@@ -40,7 +73,8 @@ function queryRows(query, params) {
   if (/UPDATE users SET name/i.test(query)) {
     assert.equal(params.at(-1), member.id);
     member.name = params[0];
-    return [];
+    if (params[6]) member.password = params[6];
+    return [{ id: member.id }];
   }
   throw new Error(`Unexpected SQL in smoke test: ${query}`);
 }
@@ -142,12 +176,26 @@ globalThis.fetch = async (input, init) => {
   if (/AS visible_settings/i.test(init.body)) return streckaAccountResponse(JSON.parse(init.body));
   if (/= ANY\(workers\)/i.test(init.body)) return scheduleResponse(JSON.parse(init.body));
   const { query, params } = JSON.parse(init.body);
-  const rows = queryRows(query.replace(/\s+/g, ' '), params);
+  const rows = queryRows(query.replace(/\s+/g, ' ').trim(), params);
   const columns = Object.keys(rows[0] ?? {});
+  const fieldType = (value) => {
+    if (typeof value === 'boolean') return 16;
+    if (typeof value === 'number') return 23;
+    if (Array.isArray(value)) return 1009;
+    return 25;
+  };
+  const encodeValue = (value) => {
+    if (typeof value === 'boolean') return value ? 't' : 'f';
+    if (Array.isArray(value)) return `{${value.join(',')}}`;
+    return value;
+  };
   return Response.json({
     command: /^UPDATE/i.test(query.trim()) ? 'UPDATE' : 'SELECT',
     rowCount: rows.length,
-    fields: columns.map((name) => ({ name, dataTypeID: name === 'item' ? 3802 : 25 })),
-    rows: rows.map((row) => columns.map((name) => row[name])),
+    fields: columns.map((name) => ({
+      name,
+      dataTypeID: name === 'item' ? 3802 : fieldType(rows[0][name]),
+    })),
+    rows: rows.map((row) => columns.map((name) => encodeValue(row[name]))),
   });
 };

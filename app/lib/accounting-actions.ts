@@ -67,7 +67,9 @@ const changeBalance = Effect.fn('changeBalance')(function* (
           SELECT id FROM users
           WHERE id = ${userId}
             AND (${expectedBalance}::integer IS NULL OR balance = ${expectedBalance}::integer)
-            AND EXISTS (SELECT 1 FROM users a WHERE a.id = ${actor} AND a.admin COLLATE "C" = 'Yes')
+            AND EXISTS (
+              SELECT 1 FROM users a WHERE a.id = ${actor} AND a.is_admin
+            )
           FOR NO KEY UPDATE
         ), logged AS (
           INSERT INTO logs (id, user_id, admin_id, type, value)
@@ -83,7 +85,9 @@ const changeBalance = Effect.fn('changeBalance')(function* (
       const previous = await sql`
         SELECT id FROM logs WHERE id = ${operationId} AND user_id = ${userId}
           AND admin_id = ${actor} AND type = ${type} AND value = ${String(delta)}
-          AND EXISTS (SELECT 1 FROM users a WHERE a.id = ${actor} AND a.admin COLLATE "C" = 'Yes')
+          AND EXISTS (
+            SELECT 1 FROM users a WHERE a.id = ${actor} AND a.is_admin
+          )
       `;
       return previous.rows[0];
     },
@@ -105,7 +109,9 @@ const writeRefund = Effect.fn('writeStreckRefund')(function* (purchaseId: string
         WITH account AS MATERIALIZED (
           SELECT id FROM users
           WHERE id = ${userId}
-            AND EXISTS (SELECT 1 FROM users a WHERE a.id = ${actor} AND a.admin COLLATE "C" = 'Yes')
+            AND EXISTS (
+              SELECT 1 FROM users a WHERE a.id = ${actor} AND a.is_admin
+            )
           FOR NO KEY UPDATE
         ), receipt AS MATERIALIZED (
           SELECT s.id, s.user_id, s.amount FROM streck s JOIN account a ON a.id = s.user_id
@@ -127,7 +133,9 @@ const writeRefund = Effect.fn('writeStreckRefund')(function* (purchaseId: string
       const previous = await sql`
         SELECT id FROM logs WHERE id = ${purchaseId} AND user_id = ${userId}
           AND type = 'streck_refund'
-          AND EXISTS (SELECT 1 FROM users a WHERE a.id = ${actor} AND a.admin COLLATE "C" = 'Yes')
+          AND EXISTS (
+            SELECT 1 FROM users a WHERE a.id = ${actor} AND a.is_admin
+          )
       `;
       return previous.rows[0];
     },

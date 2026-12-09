@@ -67,7 +67,9 @@ function writeEvent(event: EventInput, userId: string, id?: string) {
       SELECT ${event.name}, ${event.date}::date, ${event.start_work_time}, ${event.end_work_time},
         ${event.start_event_time}, ${event.end_event_time}, ${event.locations}, ${event.responsible}::uuid,
         ${event.type}::integer, ${event.sought_workers}::integer, ${payment}::integer, ${event.notes}
-      WHERE EXISTS (SELECT 1 FROM users WHERE id = ${userId} AND admin = 'Yes')
+      WHERE EXISTS (
+        SELECT 1 FROM users WHERE id = ${userId} AND is_admin
+      )
       RETURNING id
     `;
   }
@@ -79,7 +81,9 @@ function writeEvent(event: EventInput, userId: string, id?: string) {
       end_event_time = ${event.end_event_time}, locations = ${event.locations},
       responsible = ${event.responsible}, type = ${event.type}, sought_workers = ${event.sought_workers},
       payment = ${payment}, notes = ${event.notes}
-    WHERE id = ${id} AND EXISTS (SELECT 1 FROM users WHERE id = ${userId} AND admin = 'Yes')
+    WHERE id = ${id} AND EXISTS (
+      SELECT 1 FROM users WHERE id = ${userId} AND is_admin
+    )
     RETURNING id
   `;
 }

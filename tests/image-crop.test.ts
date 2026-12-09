@@ -160,7 +160,7 @@ function profileSave({ failUpload = false } = {}) {
     zod,
     'next/cache': { revalidatePath: (path: string) => revalidated.push(path) },
     'next/navigation': {},
-    '@/auth': { auth: async () => ({ user: { id: 'fixture-user' }, sessionVersion: 0 }) },
+    '@/auth': { auth: async () => ({ user: { id: 'fixture-user' } }) },
     'next-auth': {},
     bcrypt: {},
     './event-visibility': {},
@@ -206,7 +206,7 @@ function profileSave({ failUpload = false } = {}) {
   })) {
     form.set(field, value);
   }
-  const update = () => exports.updateProfile('fixture-user', {}, form);
+  const update = () => exports.updateProfile({}, form);
   return { form, update, uploads, writes, revalidated, uploadFailure, reports };
 }
 

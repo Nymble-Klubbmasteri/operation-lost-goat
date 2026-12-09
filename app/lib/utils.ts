@@ -82,6 +82,10 @@ export const eventIsReportable = (event: EventWorkTime & Pick<EventForm, 'type'>
   return eventTypeIsPaid(event.type) && start_work_date_time <= new Date();
 };
 
+export function canReportEvent(event: EventForm, userId: string): boolean {
+  return eventIsReportable(event) && event.workers.includes(userId);
+}
+
 export const generatePagination = (currentPage: number, totalPages: number) => {
   // If the total number of pages is 7 or less,
   // display all pages without any ellipsis.

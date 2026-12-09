@@ -11,7 +11,6 @@ export type User = {
   image_chaotic_url: string;
   balance: string;
   role: string;
-  admin: string;
   nickname: string;
   priority: number;
   food_pref: string;
@@ -100,7 +99,7 @@ export type UserForm = {
   balance: number;
   password: string;
   role: string;
-  admin: string;
+  isAdmin: boolean;
   image_nice_url: string;
   image_chaotic_url: string;
   likes: string;

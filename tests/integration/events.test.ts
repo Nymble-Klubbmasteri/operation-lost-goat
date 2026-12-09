@@ -16,7 +16,7 @@ const memberId = randomUUID();
 const revalidated: string[] = [];
 const reportedErrors: unknown[] = [];
 const reporting = { reportUnexpectedError: (error: unknown) => reportedErrors.push(error) };
-let session: { user: { id: string; admin: string } } | null;
+let session: { user: { id: string; isAdmin: boolean } } | null;
 let writes = 0;
 
 function load<Exports>(path: string, imports: Record<string, unknown> = {}) {
@@ -44,6 +44,7 @@ const navigation = {
   },
 };
 const auth = { auth: async () => session };
+const visibility = load('app/lib/event-visibility.ts');
 const database = {
   async sql(parts: TemplateStringsArray, ...values: (string | number | null)[]) {
     writes += 1;
@@ -76,6 +77,9 @@ const { createEvent, updateEvent } = load<typeof import('../../app/lib/actions')
     sharp: {},
     'node:crypto': crypto,
     './gcs': { getGCSClient: () => ({ bucket() {} }) },
+    './event-visibility': visibility,
+    './data': {},
+    './utils': {},
     './event-editor': editor,
     './accounting-actions': {},
     './report-unexpected-error': reporting,
@@ -105,7 +109,7 @@ function eventForm(overrides: Record<string, string> = {}) {
 }
 
 const { psql, execute, query } = postgresFixture(`
-    CREATE TABLE users (id uuid PRIMARY KEY, admin varchar(255));
+    CREATE TABLE users (id uuid PRIMARY KEY, is_admin boolean NOT NULL);
     CREATE TABLE events (
       id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
       name varchar(255) NOT NULL, date date,
@@ -114,12 +118,12 @@ const { psql, execute, query } = postgresFixture(`
       responsible uuid REFERENCES users, type integer, sought_workers integer,
       payment integer NOT NULL, notes text, workers uuid[], reserves uuid[]
     );
-    INSERT INTO users VALUES ('${adminId}', 'Yes'), ('${memberId}', 'No');
+    INSERT INTO users (id, is_admin) VALUES ('${adminId}', true), ('${memberId}', false);
 `);
 
 beforeEach(async () => {
-  await psql(`TRUNCATE events; UPDATE users SET admin = 'Yes' WHERE id = '${adminId}';`);
-  session = { user: { id: adminId, admin: 'Yes' } };
+  await psql(`TRUNCATE events; UPDATE users SET is_admin = true WHERE id = '${adminId}';`);
+  session = { user: { id: adminId, isAdmin: true } };
   writes = 0;
   revalidated.length = 0;
   reportedErrors.length = 0;
@@ -176,10 +180,10 @@ test('active database permissions control create and edit even with an old admin
   await assert.rejects(createEvent({}, eventForm()), { message: 'redirect:/dashboard' });
   assert.equal(writes, 0);
 
-  session = { user: { id: adminId, admin: 'Yes' } };
+  session = { user: { id: adminId, isAdmin: true } };
   await assert.rejects(createEvent({}, eventForm()), /redirect:\/dashboard\/admin\/events/);
   const id = await psql('SELECT id FROM events;');
-  await psql(`UPDATE users SET admin = 'No' WHERE id = '${adminId}';`);
+  await psql(`UPDATE users SET is_admin = false WHERE id = '${adminId}';`);
 
   for (const result of [
     await createEvent({}, eventForm()),
@@ -218,7 +222,7 @@ test('PostgreSQL filters member event pages before counting and paginating', asy
     {
       effect,
       'next/cache': { unstable_noStore() {} },
-      './event-visibility': load('app/lib/event-visibility.ts'),
+      './event-visibility': visibility,
       '@vercel/postgres': {
         sql: {
           async query(statement: string, values: (string | number | boolean)[]) {

@@ -23,9 +23,8 @@ const source = ts.transpileModule(readFileSync('app/api/admin/export/route.ts', 
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
 
-// The session refresh PR replaces the legacy admin string with a boolean.
-const admin = { user: { role: 'Marskalk', admin: 'Yes', isAdmin: true } };
-const member = { user: { role: 'Marskalk', admin: 'No', isAdmin: false } };
+const admin = { user: { role: 'Marskalk', isAdmin: true } };
+const member = { user: { role: 'Marskalk', isAdmin: false } };
 
 function exportRequest(
   session: typeof admin | null,

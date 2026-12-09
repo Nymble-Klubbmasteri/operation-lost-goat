@@ -6,20 +6,13 @@ import { useActionState } from 'react';
 
 export default function Form({
   event_id,
-  user_id,
   time_report,
 }: {
   event_id: string;
-  user_id: string;
   time_report: TimeReport | null;
 }) {
-  const createOrUpdateTimeReportWithIds = createOrUpdateTimeReport.bind(
-    null,
-    time_report == null,
-    event_id,
-    user_id,
-  );
-  const [_, dispatch] = useActionState(createOrUpdateTimeReportWithIds, null);
+  const saveTimeReport = createOrUpdateTimeReport.bind(null, time_report == null, event_id);
+  const [_, dispatch] = useActionState(saveTimeReport, null);
 
   return (
     <div className="rounded-md bg-surface-light p-6 text-text-light dark:bg-surface-dark dark:text-text-dark">

@@ -11,7 +11,10 @@ import { postgresFixture } from './postgres.ts';
 
 const admin = randomUUID();
 const { psql, execute } = postgresFixture(`
-  CREATE TABLE users (id uuid PRIMARY KEY, balance integer NOT NULL, role text, admin varchar(255));
+  CREATE TABLE users (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(), balance integer NOT NULL, role text,
+    is_admin boolean NOT NULL DEFAULT false
+  );
   ALTER TABLE users ADD COLUMN name text, ADD COLUMN email text, ADD COLUMN password text,
     ADD COLUMN nickname text, ADD COLUMN title text, ADD COLUMN priority integer, ADD COLUMN food_pref text;
   CREATE TABLE streck (id uuid PRIMARY KEY, user_id uuid NOT NULL REFERENCES users, amount integer, num_streck integer);
@@ -20,14 +23,17 @@ const { psql, execute } = postgresFixture(`
     type text, value text CHECK (value <> '99')
   );
   CREATE TABLE settings (key text PRIMARY KEY, value text);
-  INSERT INTO users VALUES ('${admin}', 0, 'Marskalk', 'Yes');
+  INSERT INTO users (id, balance, role, is_admin) VALUES ('${admin}', 0, 'Marskalk', true);
 `);
 
 function loadActions<T>(path: string, actor: string | null) {
   const exports = {} as T;
   const paths: string[] = [];
   let queries = 0;
-  const sql = async (parts: TemplateStringsArray, ...values: (string | number)[]) => {
+  const sql = async (
+    parts: TemplateStringsArray,
+    ...values: (string | number | boolean | null)[]
+  ) => {
     queries++;
     const id = await execute(parts, ...values);
     return { rows: id ? [{ id }] : [] };
@@ -43,7 +49,9 @@ function loadActions<T>(path: string, actor: string | null) {
         if (name === 'effect') return effect;
         if (name === './report-unexpected-error') return { reportUnexpectedError() {} };
         if (name === '@/auth')
-          return { auth: async () => (actor ? { user: { id: actor } } : null) };
+          return {
+            auth: async () => (actor ? { user: { id: actor, isAdmin: actor === admin } } : null),
+          };
         if (name === '@vercel/postgres') return { sql };
         if (name === 'next/cache') return { revalidatePath: (path: string) => paths.push(path) };
         if (name === 'next/navigation') {
@@ -57,7 +65,18 @@ function loadActions<T>(path: string, actor: string | null) {
         if (name === 'node:crypto') return { randomUUID };
         if (name === './accounting-actions') return actions(actor);
         if (name === './gcs') return { getGCSClient: () => ({ bucket() {} }) };
-        if (['next-auth', 'bcrypt', 'sharp', './event-editor'].includes(name)) return {};
+        if (name === 'bcrypt') return { default: { hash: async () => 'fixture-hash' } };
+        if (
+          [
+            'next-auth',
+            'sharp',
+            './event-editor',
+            './event-visibility',
+            './data',
+            './utils',
+          ].includes(name)
+        )
+          return {};
         throw new Error(`Unexpected dependency: ${name}`);
       },
     },
@@ -73,7 +92,7 @@ const actions = (actor: string | null) =>
 
 async function member(balance = 100) {
   const id = randomUUID();
-  await psql(`INSERT INTO users VALUES ('${id}', ${balance}, 'Qnekt', 'No');`);
+  await psql(`INSERT INTO users (id, balance, role) VALUES ('${id}', ${balance}, 'Qnekt');`);
   return id;
 }
 
@@ -169,6 +188,72 @@ test('accounting actions authorize the current database actor and reject malform
   assert.equal(await auditFor(id), '');
 });
 
+test('removing admin access blocks accounting changes and receipt retries for a signed-in user', async () => {
+  const localAdmin = await member();
+  await psql(`UPDATE users SET is_admin = true WHERE id = '${localAdmin}';`);
+  const id = await member();
+  const adjustmentId = randomUUID();
+  const purchaseId = randomUUID();
+  await buy(id)(1, purchaseId);
+  const signedInAccounting = actions(localAdmin);
+  assert.equal((await signedInAccounting.updateBalance(id, '25', adjustmentId)).ok, true);
+  assert.equal((await signedInAccounting.refundStreck(purchaseId, id)).ok, true);
+
+  const unrefundedId = randomUUID();
+  await buy(id)(1, unrefundedId);
+  await psql(`UPDATE users SET is_admin = false WHERE id = '${localAdmin}';`);
+  assert.equal((await signedInAccounting.updateBalance(id, '25', adjustmentId)).ok, false);
+  assert.equal((await signedInAccounting.setBalance(id, '200', 105, randomUUID())).ok, false);
+  assert.equal((await signedInAccounting.refundStreck(purchaseId, id)).ok, false);
+  assert.equal((await signedInAccounting.refundStreck(unrefundedId, id)).ok, false);
+  assert.equal(await balanceOf(id), '105');
+  assert.equal(
+    await auditFor(id),
+    `balance_change|25|${localAdmin}\nstreck_refund|20|${localAdmin}`,
+  );
+
+  await psql(`UPDATE users SET is_admin = true WHERE id = '${localAdmin}';`);
+  assert.equal((await signedInAccounting.refundStreck(unrefundedId, id)).ok, true);
+  assert.equal(await balanceOf(id), '125');
+});
+
+test('creating a user still writes the starting balance and boolean admin flag', async () => {
+  const { createUser } = loadActions<typeof import('../../app/lib/actions')>(
+    'app/lib/actions.ts',
+    admin,
+  );
+  const form = new FormData();
+  for (const [field, value] of Object.entries({
+    name: 'New administrator',
+    email: 'new-admin@example.test',
+    password: 'fixture-password',
+    balance: '80',
+    role: 'Qnekt',
+    isAdmin: 'true',
+    nickname: '',
+    title: '',
+  })) {
+    form.set(field, value);
+  }
+
+  // Simulate permission changing after the auth check but before the insert.
+  await psql(`UPDATE users SET is_admin = false WHERE id = '${admin}';`);
+  try {
+    assert.match((await createUser({}, form)).message ?? '', /behörighet/);
+    assert.equal(
+      await psql("SELECT count(*) FROM users WHERE email = 'new-admin@example.test'"),
+      '0',
+    );
+  } finally {
+    await psql(`UPDATE users SET is_admin = true WHERE id = '${admin}';`);
+  }
+  await assert.rejects(createUser({}, form), /redirect:\/dashboard\/admin\/users/);
+  assert.equal(
+    await psql("SELECT balance, is_admin FROM users WHERE email = 'new-admin@example.test'"),
+    '80|t',
+  );
+});
+
 test('a saved user profile cannot apply the old balance from a stale browser tab', async () => {
   const id = await member();
   const form = new FormData();
@@ -178,7 +263,7 @@ test('a saved user profile cannot apply the old balance from a stale browser tab
     balance: '100',
     password: '',
     role: 'Qnekt',
-    admin: 'No',
+    isAdmin: 'false',
     nickname: '',
     title: '',
     priority: '10',
