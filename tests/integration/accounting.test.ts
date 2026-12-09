@@ -6,6 +6,7 @@ import vm from 'node:vm';
 import * as neon from '@neondatabase/serverless';
 import * as drizzle from 'drizzle-orm';
 import { drizzle as createDrizzle } from 'drizzle-orm/neon-http';
+import parsePostgresDate from 'postgres-date';
 import ts from 'typescript';
 import * as effect from 'effect';
 import { z } from 'zod';
@@ -39,7 +40,11 @@ const receiptClient = { query: queryReceipt } as unknown as neon.NeonQueryFuncti
 const database = {} as typeof import('../../app/lib/db');
 vm.runInNewContext(
   ts.transpileModule(readFileSync('app/lib/db.ts', 'utf8'), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2022,
+      esModuleInterop: true,
+    },
   }).outputText,
   {
     exports: database,
@@ -48,6 +53,7 @@ vm.runInNewContext(
       if (name === 'server-only') return {};
       if (name === '@neondatabase/serverless') return neon;
       if (name === 'drizzle-orm') return drizzle;
+      if (name === 'postgres-date') return parsePostgresDate;
       if (name === 'drizzle-orm/neon-http') {
         return { drizzle: () => createDrizzle({ client: receiptClient }) };
       }
