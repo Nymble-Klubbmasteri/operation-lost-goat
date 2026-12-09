@@ -119,12 +119,12 @@ export default function NavLinks({ role, isAdmin }: { role: string; isAdmin: boo
   const previousPath = useRef(pathname);
 
   useEffect(() => {
+    // The dashboard layout persists during client navigation.
+    if (previousPath.current === pathname) return;
+    previousPath.current = pathname;
     const controller = new AbortController();
-    let checking = false;
 
     async function refreshPermissions() {
-      if (checking || document.visibilityState !== 'visible') return;
-      checking = true;
       try {
         const response = await fetch('/api/session/permissions', { signal: controller.signal });
         if (response.status === 401) {
@@ -134,24 +134,12 @@ export default function NavLinks({ role, isAdmin }: { role: string; isAdmin: boo
           if (permissions.role !== role || permissions.isAdmin !== isAdmin) router.refresh();
         }
       } catch {
-        // A later navigation or return to the tab can retry the check.
-      } finally {
-        checking = false;
+        // The next navigation can retry the check.
       }
     }
 
-    // The dashboard layout persists during client navigation.
-    if (previousPath.current !== pathname) {
-      previousPath.current = pathname;
-      void refreshPermissions();
-    }
-    document.addEventListener('visibilitychange', refreshPermissions);
-    window.addEventListener('focus', refreshPermissions);
-    return () => {
-      controller.abort();
-      document.removeEventListener('visibilitychange', refreshPermissions);
-      window.removeEventListener('focus', refreshPermissions);
-    };
+    void refreshPermissions();
+    return () => controller.abort();
   }, [pathname, role, isAdmin, router]);
 
   return (

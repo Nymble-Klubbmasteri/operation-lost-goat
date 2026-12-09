@@ -20,41 +20,42 @@ This project uses [`next/font`](https://nextjs.org/docs/basic-features/font-opti
 ## Database migrations
 
 Set `MIGRATION_DATABASE_URL` to a direct PostgreSQL connection for the intended
-database, using a role with schema change permissions.
+database, using a role with schema change permissions. dbmate tracks applied
+versions in `schema_migrations`. Seed the base tables before applying migrations
+to a fresh development database.
 
-```bash
-npm ci --ignore-scripts
-npm run db:status
-npm run db:migrate
-npm run db:status -- --exit-code
-```
+### Roll out migration 001
 
-dbmate records applied versions in the target database’s `schema_migrations`
-table. Add a new file for each later schema change. Seed the base tables before
-migrating a fresh development database.
+The previous release reads `users.admin`. The new release reads `users.is_admin`.
+Stage the reviewed build with Production settings and leave the live domain on
+the current release until the migration is done. Vercel supports staging a
+production build with `vercel --prod --skip-domain` and switching to it with
+`vercel promote`. Schedule the schema change and promotion together. The old
+release can fail during the interval between those steps.
 
-Apply `001_auth_permissions.sql` before merging the auth release, because merging
-deploys the application. One transaction adds session versions and boolean admin
-permissions. The current release can keep serving traffic while the migration runs.
-If a table lock blocks a change for five seconds, dbmate rolls back the migration
-and it can be retried.
+1. Confirm the Vercel Production database, record the number of users whose
+   `admin` value is exactly `'Yes'`, and confirm that `001` is pending.
+2. Run the migration and confirm it is recorded.
 
-Before the first rollout, confirm dbmate lists version `001` as pending.
-If an earlier draft of version `001` was already recorded on the target, use a
-forward migration to reconcile the schema. dbmate tracks the version number.
+   ```bash
+   npm ci --ignore-scripts
+   npm run db:status
+   npm run db:migrate
+   npm run db:status -- --exit-code
+   ```
 
-The migration grants admin only for exact `'Yes'` values. It syncs the
-legacy text column with the new boolean during the transition. A later migration
-can remove the legacy column and set the boolean column default to `false` once
-all writers use the new field. Until then, the trigger supplies `false` when
-neither input grants admin.
+3. Confirm `SELECT count(*) FROM users WHERE is_admin` matches the earlier count.
+   Promote the staged deployment and verify that the dashboard permissions load.
 
-Keep the migration applied during an application rollback. For an emergency
-rollback to code that predates session version checks, redeploy that code with a
-fresh `AUTH_SECRET` before switching production traffic to it. This signs
-everyone out and keeps revoked cookies from being accepted by the older code.
-Vercel Instant Rollback restores the old deployment’s environment variables, so
-use a new deployment for this recovery.
+The migration sets `is_admin` to true for exactly `'Yes'` and false for every
+other legacy value, including null. It replaces the text column in one
+transaction. The migration aborts if it waits more than five seconds for a
+table lock.
+
+To return to the previous release, confirm `001` is the latest applied migration,
+run `npm run db:rollback`, and switch back to the previous deployment in the
+same cutover. Rollback restores the original column shape and maps current
+booleans to `'Yes'` and `'No'`.
 
 ## Error monitoring
 

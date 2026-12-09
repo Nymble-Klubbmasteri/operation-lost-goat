@@ -44,7 +44,7 @@ const getActor = Effect.fn('getAccountingActor')(function* () {
   const session = yield* Effect.promise(() => auth());
   const actor = session?.user?.id;
   if (!actor) return yield* new AccountingSignInRequired();
-  return { actor, sessionVersion: session.sessionVersion ?? 0 };
+  return actor;
 });
 
 const changeBalance = Effect.fn('changeBalance')(function* (
@@ -53,7 +53,7 @@ const changeBalance = Effect.fn('changeBalance')(function* (
   operationId: string,
   expectedBalance: number | null,
 ) {
-  const { actor, sessionVersion } = yield* getActor();
+  const actor = yield* getActor();
   const input = yield* decodeBalanceChange({ userId, amount, operationId });
   const delta = input.amount - (expectedBalance ?? 0);
   if (delta === 0) return yield* new BalanceInputError({ reason: 'noChange' });
@@ -68,7 +68,7 @@ const changeBalance = Effect.fn('changeBalance')(function* (
           WHERE id = ${userId}
             AND (${expectedBalance}::integer IS NULL OR balance = ${expectedBalance}::integer)
             AND EXISTS (
-              SELECT 1 FROM users a WHERE a.id = ${actor} AND a.is_admin AND a.session_version = ${sessionVersion}
+              SELECT 1 FROM users a WHERE a.id = ${actor} AND a.is_admin
             )
           FOR NO KEY UPDATE
         ), logged AS (
@@ -86,7 +86,7 @@ const changeBalance = Effect.fn('changeBalance')(function* (
         SELECT id FROM logs WHERE id = ${operationId} AND user_id = ${userId}
           AND admin_id = ${actor} AND type = ${type} AND value = ${String(delta)}
           AND EXISTS (
-            SELECT 1 FROM users a WHERE a.id = ${actor} AND a.is_admin AND a.session_version = ${sessionVersion}
+            SELECT 1 FROM users a WHERE a.id = ${actor} AND a.is_admin
           )
       `;
       return previous.rows[0];
@@ -98,7 +98,7 @@ const changeBalance = Effect.fn('changeBalance')(function* (
 });
 
 const writeRefund = Effect.fn('writeStreckRefund')(function* (purchaseId: string, userId: string) {
-  const { actor, sessionVersion } = yield* getActor();
+  const actor = yield* getActor();
   yield* decodeRefund({ purchaseId, userId });
 
   const written = yield* Effect.tryPromise({
@@ -110,7 +110,7 @@ const writeRefund = Effect.fn('writeStreckRefund')(function* (purchaseId: string
           SELECT id FROM users
           WHERE id = ${userId}
             AND EXISTS (
-              SELECT 1 FROM users a WHERE a.id = ${actor} AND a.is_admin AND a.session_version = ${sessionVersion}
+              SELECT 1 FROM users a WHERE a.id = ${actor} AND a.is_admin
             )
           FOR NO KEY UPDATE
         ), receipt AS MATERIALIZED (
@@ -134,7 +134,7 @@ const writeRefund = Effect.fn('writeStreckRefund')(function* (purchaseId: string
         SELECT id FROM logs WHERE id = ${purchaseId} AND user_id = ${userId}
           AND type = 'streck_refund'
           AND EXISTS (
-            SELECT 1 FROM users a WHERE a.id = ${actor} AND a.is_admin AND a.session_version = ${sessionVersion}
+            SELECT 1 FROM users a WHERE a.id = ${actor} AND a.is_admin
           )
       `;
       return previous.rows[0];

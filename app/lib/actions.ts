@@ -5,7 +5,7 @@ import { sql } from '@vercel/postgres';
 import { z } from 'zod';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { auth, signIn, signOut } from '@/auth';
+import { auth, signIn } from '@/auth';
 import { AuthError } from 'next-auth';
 import bcrypt from 'bcrypt';
 import { getGCSClient } from './gcs';
@@ -114,7 +114,7 @@ const CreateUser = UserFormSchema.omit({
   food_pref: true,
 });
 export async function createUser(prevState: UserState, formData: FormData) {
-  const { user: actor, sessionVersion = 0 } = await requireAdmin();
+  const { user: actor } = await requireAdmin();
   const validatedFields = CreateUser.safeParse({
     name: formData.get('name'),
     email: formData.get('email'),
@@ -143,7 +143,7 @@ export async function createUser(prevState: UserState, formData: FormData) {
       INSERT INTO users (name, email, password, balance, role, is_admin, title, nickname, priority)
       SELECT ${name}, ${email}, ${hashedPassword}, ${balance}::integer, ${role}, ${isAdmin}::boolean, ${title}, ${nickname}, 10
       WHERE EXISTS (
-        SELECT 1 FROM users a WHERE a.id = ${actor.id} AND a.is_admin AND a.session_version = ${sessionVersion}
+        SELECT 1 FROM users a WHERE a.id = ${actor.id} AND a.is_admin
       )
       RETURNING id
     `;
@@ -329,7 +329,7 @@ export async function updatePicklistItem(
 const UpdateUser = UserFormSchema.omit({ id: true, balance: true, likes: true, dislikes: true });
 
 export async function updateUser(id: string, _: UserState, formData: FormData) {
-  const { user: actor, sessionVersion = 0 } = await requireAdmin();
+  const { user: actor } = await requireAdmin();
   const validatedFields = UpdateUser.safeParse({
     name: formData.get('name'),
     email: formData.get('email'),
@@ -359,7 +359,7 @@ export async function updateUser(id: string, _: UserState, formData: FormData) {
         nickname = ${nickname}, title = ${title}, priority = ${priority || 10}, food_pref = ${food_pref}
       WHERE id = ${id}
         AND EXISTS (
-          SELECT 1 FROM users a WHERE a.id = ${actor.id} AND a.is_admin AND a.session_version = ${sessionVersion}
+          SELECT 1 FROM users a WHERE a.id = ${actor.id} AND a.is_admin
         )
       RETURNING id
     `;
@@ -433,7 +433,7 @@ export async function updateProfile(prevState: UserState, formData: FormData) {
         password = COALESCE(${hashedPassword}::text, password),
         image_nice_url = COALESCE(${niceUrl}::text, image_nice_url),
         image_chaotic_url = COALESCE(${chaoticUrl}::text, image_chaotic_url)
-      WHERE id = ${id} AND session_version = ${session.sessionVersion ?? 0}
+      WHERE id = ${id}
       RETURNING id
     `;
     updated = result.rowCount === 1;
@@ -442,7 +442,6 @@ export async function updateProfile(prevState: UserState, formData: FormData) {
     return { message: 'Profilen kunde inte sparas. Försök igen.' };
   }
   if (!updated) redirect('/login');
-  if (hashedPassword) await signOut({ redirectTo: '/login' });
   revalidatePath('/dashboard/profile');
   return { message: 'Profilen uppdaterades!', saved: true as const };
 }

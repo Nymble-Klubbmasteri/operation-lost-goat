@@ -8,7 +8,6 @@ const member = {
   email: 'fixture@example.test',
   // Precomputed bcrypt hash for the fictional password fixture-passphrase.
   password: '$2b$04$lvgKJ2V7gcTn6dFZZnkTue/hvQLKnlBAqNZm/8GGOgDP0gAVYaWoK',
-  session_version: 0,
   role: 'Qnekt',
   balance: '100',
   nickname: 'Fixture',
@@ -26,19 +25,15 @@ function queryRows(query, params) {
   if (/FROM users\s+WHERE email/i.test(query)) return params[0] === member.email ? [member] : [];
   if (/^SELECT role, is_admin AS "isAdmin"/i.test(query)) {
     const permissions = JSON.parse(readFileSync(process.env.SMOKE_PERMISSIONS_PATH, 'utf8'));
-    return params[0] === member.id && Number(params[1]) === member.session_version
-      ? [permissions]
-      : [];
+    return params[0] === member.id ? [permissions] : [];
   }
   if (/^INSERT INTO users /i.test(query)) {
     assert.match(query, /, is_admin,/);
     assert.equal(params[1], 'new-admin@example.test');
     assert.equal(params[5], 'true');
-    assert.match(query, /a\.is_admin AND a\.session_version/);
+    assert.match(query, /a\.is_admin/);
     const permissions = JSON.parse(readFileSync(process.env.SMOKE_PERMISSIONS_PATH, 'utf8'));
-    return permissions.isAdmin &&
-      params[8] === member.id &&
-      Number(params[9]) === member.session_version
+    return permissions.isAdmin && params[8] === member.id
       ? [{ id: '258ca011-a297-4679-9889-11465f78ee02' }]
       : [];
   }
@@ -76,13 +71,9 @@ function queryRows(query, params) {
   }
   if (/FROM\s+events|JOIN\s+streck/i.test(query)) return [];
   if (/UPDATE users SET name/i.test(query)) {
-    assert.equal(params.at(-2), member.id);
-    if (Number(params.at(-1)) !== member.session_version) return [];
+    assert.equal(params.at(-1), member.id);
     member.name = params[0];
-    if (params[6] && params[6] !== member.password) {
-      member.password = params[6];
-      member.session_version++;
-    }
+    if (params[6]) member.password = params[6];
     return [{ id: member.id }];
   }
   throw new Error(`Unexpected SQL in smoke test: ${query}`);

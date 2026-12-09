@@ -7,7 +7,6 @@ export async function strecka(requestedAmount: number, purchaseId: string) {
   const session = await getSessionIdentity();
   if (!session?.user?.id) throw new Error('You must sign in to purchase streck');
   const userId = session.user.id;
-  const sessionVersion = session.sessionVersion ?? 0;
   if (
     !Number.isInteger(requestedAmount) ||
     requestedAmount < 1 ||
@@ -28,7 +27,6 @@ export async function strecka(requestedAmount: number, purchaseId: string) {
       SELECT id, balance
       FROM users
       WHERE id = ${userId} AND balance IS NOT NULL
-        AND session_version = ${sessionVersion}
         AND role NOT IN ('', 'Killing', 'Inaktiv', 'Utesluten')
       FOR NO KEY UPDATE
     ), purchase AS (
@@ -65,9 +63,7 @@ export async function strecka(requestedAmount: number, purchaseId: string) {
   // A concurrent retry may have waited for the original transaction. A new statement sees
   // that commit even when the previous statement's snapshot could not see the receipt yet.
   const previous = await sql<{ id: string }>`
-    SELECT streck.id FROM streck JOIN users ON users.id = streck.user_id
-    WHERE streck.id = ${purchaseId} AND user_id = ${userId} AND num_streck = ${count}
-      AND users.session_version = ${sessionVersion}
+    SELECT id FROM streck WHERE id = ${purchaseId} AND user_id = ${userId} AND num_streck = ${count}
   `;
   if (previous.rows[0]) return previous.rows[0];
   throw new Error('The purchase was not recorded');

@@ -160,7 +160,7 @@ function profileSave({ failUpload = false } = {}) {
     zod,
     'next/cache': { revalidatePath: (path: string) => revalidated.push(path) },
     'next/navigation': {},
-    '@/auth': { auth: async () => ({ user: { id: 'fixture-user' }, sessionVersion: 0 }) },
+    '@/auth': { auth: async () => ({ user: { id: 'fixture-user' } }) },
     'next-auth': {},
     bcrypt: {},
     './event-visibility': {},

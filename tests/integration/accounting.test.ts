@@ -13,7 +13,7 @@ const admin = randomUUID();
 const { psql, execute } = postgresFixture(`
   CREATE TABLE users (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(), balance integer NOT NULL, role text,
-    is_admin boolean NOT NULL DEFAULT false, session_version integer NOT NULL DEFAULT 0
+    is_admin boolean NOT NULL DEFAULT false
   );
   ALTER TABLE users ADD COLUMN name text, ADD COLUMN email text, ADD COLUMN password text,
     ADD COLUMN nickname text, ADD COLUMN title text, ADD COLUMN priority integer, ADD COLUMN food_pref text;
@@ -26,7 +26,7 @@ const { psql, execute } = postgresFixture(`
   INSERT INTO users (id, balance, role, is_admin) VALUES ('${admin}', 0, 'Marskalk', true);
 `);
 
-function loadActions<T>(path: string, actor: string | null, sessionVersion = 0) {
+function loadActions<T>(path: string, actor: string | null) {
   const exports = {} as T;
   const paths: string[] = [];
   let queries = 0;
@@ -50,8 +50,7 @@ function loadActions<T>(path: string, actor: string | null, sessionVersion = 0) 
         if (name === './report-unexpected-error') return { reportUnexpectedError() {} };
         if (name === '@/auth')
           return {
-            auth: async () =>
-              actor ? { user: { id: actor, isAdmin: actor === admin }, sessionVersion } : null,
+            auth: async () => (actor ? { user: { id: actor, isAdmin: actor === admin } } : null),
           };
         if (name === '@vercel/postgres') return { sql };
         if (name === 'next/cache') return { revalidatePath: (path: string) => paths.push(path) };
@@ -64,7 +63,7 @@ function loadActions<T>(path: string, actor: string | null, sessionVersion = 0) 
         }
         if (name === 'zod') return { z };
         if (name === 'node:crypto') return { randomUUID };
-        if (name === './accounting-actions') return actions(actor, sessionVersion);
+        if (name === './accounting-actions') return actions(actor);
         if (name === './gcs') return { getGCSClient: () => ({ bucket() {} }) };
         if (name === 'bcrypt') return { default: { hash: async () => 'fixture-hash' } };
         if (
@@ -85,11 +84,10 @@ function loadActions<T>(path: string, actor: string | null, sessionVersion = 0) 
   return { ...exports, reads: () => queries, paths };
 }
 
-const actions = (actor: string | null, version = 0) =>
+const actions = (actor: string | null) =>
   loadActions<typeof import('../../app/lib/accounting-actions')>(
     'app/lib/accounting-actions.ts',
     actor,
-    version,
   );
 
 async function member(balance = 100) {
@@ -190,31 +188,32 @@ test('accounting actions authorize the current database actor and reject malform
   assert.equal(await auditFor(id), '');
 });
 
-test('revoked accounting sessions cannot make changes or replay earlier receipts', async () => {
+test('removing admin access blocks accounting changes and receipt retries for a signed-in user', async () => {
   const localAdmin = await member();
   await psql(`UPDATE users SET is_admin = true WHERE id = '${localAdmin}';`);
   const id = await member();
   const adjustmentId = randomUUID();
   const purchaseId = randomUUID();
   await buy(id)(1, purchaseId);
-  const formerSession = actions(localAdmin);
-  assert.equal((await formerSession.updateBalance(id, '25', adjustmentId)).ok, true);
-  assert.equal((await formerSession.refundStreck(purchaseId, id)).ok, true);
+  const signedInAccounting = actions(localAdmin);
+  assert.equal((await signedInAccounting.updateBalance(id, '25', adjustmentId)).ok, true);
+  assert.equal((await signedInAccounting.refundStreck(purchaseId, id)).ok, true);
 
   const unrefundedId = randomUUID();
   await buy(id)(1, unrefundedId);
-  await psql(`UPDATE users SET session_version = 1 WHERE id = '${localAdmin}';`);
-  assert.equal((await formerSession.updateBalance(id, '25', adjustmentId)).ok, false);
-  assert.equal((await formerSession.setBalance(id, '200', 105, randomUUID())).ok, false);
-  assert.equal((await formerSession.refundStreck(purchaseId, id)).ok, false);
-  assert.equal((await formerSession.refundStreck(unrefundedId, id)).ok, false);
+  await psql(`UPDATE users SET is_admin = false WHERE id = '${localAdmin}';`);
+  assert.equal((await signedInAccounting.updateBalance(id, '25', adjustmentId)).ok, false);
+  assert.equal((await signedInAccounting.setBalance(id, '200', 105, randomUUID())).ok, false);
+  assert.equal((await signedInAccounting.refundStreck(purchaseId, id)).ok, false);
+  assert.equal((await signedInAccounting.refundStreck(unrefundedId, id)).ok, false);
   assert.equal(await balanceOf(id), '105');
   assert.equal(
     await auditFor(id),
     `balance_change|25|${localAdmin}\nstreck_refund|20|${localAdmin}`,
   );
 
-  assert.equal((await actions(localAdmin, 1).refundStreck(unrefundedId, id)).ok, true);
+  await psql(`UPDATE users SET is_admin = true WHERE id = '${localAdmin}';`);
+  assert.equal((await signedInAccounting.refundStreck(unrefundedId, id)).ok, true);
   assert.equal(await balanceOf(id), '125');
 });
 
@@ -222,11 +221,6 @@ test('creating a user still writes the starting balance and boolean admin flag',
   const { createUser } = loadActions<typeof import('../../app/lib/actions')>(
     'app/lib/actions.ts',
     admin,
-  );
-  const staleSession = loadActions<typeof import('../../app/lib/actions')>(
-    'app/lib/actions.ts',
-    admin,
-    1,
   );
   const form = new FormData();
   for (const [field, value] of Object.entries({
@@ -242,11 +236,17 @@ test('creating a user still writes the starting balance and boolean admin flag',
     form.set(field, value);
   }
 
-  assert.match((await staleSession.createUser({}, form)).message ?? '', /behörighet/);
-  assert.equal(
-    await psql("SELECT count(*) FROM users WHERE email = 'new-admin@example.test'"),
-    '0',
-  );
+  // Simulate permission changing after the auth check but before the insert.
+  await psql(`UPDATE users SET is_admin = false WHERE id = '${admin}';`);
+  try {
+    assert.match((await createUser({}, form)).message ?? '', /behörighet/);
+    assert.equal(
+      await psql("SELECT count(*) FROM users WHERE email = 'new-admin@example.test'"),
+      '0',
+    );
+  } finally {
+    await psql(`UPDATE users SET is_admin = true WHERE id = '${admin}';`);
+  }
   await assert.rejects(createUser({}, form), /redirect:\/dashboard\/admin\/users/);
   assert.equal(
     await psql("SELECT balance, is_admin FROM users WHERE email = 'new-admin@example.test'"),

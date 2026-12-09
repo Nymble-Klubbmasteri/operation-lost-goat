@@ -327,38 +327,32 @@ test(
     assert.match(image.headers.get('content-type') ?? '', /^image\//);
     assert.equal((await sharp(Buffer.from(await image.arrayBuffer())).metadata()).width, 128);
 
-    const previousSession = session;
     profileForm.set('password', 'updated-fixture-passphrase');
     const passwordChanged = await request('/dashboard/profile', profileForm);
-    assert.equal(passwordChanged.status, 303);
-    assert.equal(
-      new URL(passwordChanged.headers.get('location') ?? '', server.origin).pathname,
-      '/login',
-    );
-    assert.equal(session, '');
-    session = previousSession;
-    assert.equal((await request('/api/session/permissions')).status, 401);
-    profileForm.set('password', '');
-    profileForm.set('name', 'Old session should not write');
-    const staleProfileSave = await request('/dashboard/profile', profileForm);
-    assert.equal(staleProfileSave.status, 303);
-    assert.equal(
-      new URL(staleProfileSave.headers.get('location') ?? '', server.origin).pathname,
-      '/login',
-    );
-    const loginAfterReset = await request('/login');
-    assert.equal(loginAfterReset.status, 200);
-    const newLoginForm = actionForm(await loginAfterReset.text(), 'name="email"');
-    newLoginForm.set('email', 'fixture@example.test');
-    newLoginForm.set('password', 'updated-fixture-passphrase');
-    assert.equal((await request('/login', newLoginForm)).status, 303);
-    assert.equal((await request('/api/session/permissions')).status, 200);
+    assert.equal(passwordChanged.status, 200);
+    assert.ok(session);
+    assert.deepEqual(await (await request('/api/session/permissions')).json(), {
+      role: 'Qnekt',
+      isAdmin: false,
+    });
     assert.match(await (await request('/dashboard/profile')).text(), /Fixture Updated/);
 
     const logout = actionForm(dashboardHtml, '$ACTION_ID_');
     assert.equal((await request('/dashboard', logout)).status, 303);
     assert.equal(session, '');
     assert.equal((await request('/dashboard')).status, 307);
+
+    const loginAfterChange = await request('/login');
+    const newLoginForm = actionForm(await loginAfterChange.text(), 'name="email"');
+    newLoginForm.set('email', 'fixture@example.test');
+    newLoginForm.set('password', 'fixture-passphrase');
+    const oldPassword = await request('/login', newLoginForm);
+    assert.equal(oldPassword.status, 200);
+    assert.match(await oldPassword.text(), /Invalid credentials\./);
+    assert.equal(session, '');
+    newLoginForm.set('password', 'updated-fixture-passphrase');
+    assert.equal((await request('/login', newLoginForm)).status, 303);
+    assert.equal((await request('/api/session/permissions')).status, 200);
     server.pass();
   },
 );

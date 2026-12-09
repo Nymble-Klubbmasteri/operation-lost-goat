@@ -7,7 +7,7 @@ const source = ts.transpileModule(readFileSync('app/lib/streck-actions.ts', 'utf
 }).outputText;
 
 export function loadStreckAction(
-  getSessionIdentity: () => Promise<{ user: { id: string }; sessionVersion?: number } | null>,
+  getSessionIdentity: () => Promise<{ user: { id: string } } | null>,
   sql: (parts: TemplateStringsArray, ...values: (string | number)[]) => Promise<unknown>,
 ) {
   const exports = {} as typeof import('../app/lib/streck-actions');

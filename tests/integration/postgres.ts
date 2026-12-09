@@ -24,7 +24,7 @@ export function migrationRunner(schema: string) {
   url.searchParams.set('search_path', schema);
 
   const runCommand = promisify(execFile);
-  return (script: 'db:status' | 'db:migrate', ...args: string[]) =>
+  return (script: 'db:status' | 'db:migrate' | 'db:rollback', ...args: string[]) =>
     runCommand('npm', ['run', script, '--', ...args], {
       env: { ...process.env, MIGRATION_DATABASE_URL: url.href },
       timeout: 20_000,
