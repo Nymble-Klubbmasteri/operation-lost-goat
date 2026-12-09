@@ -71,6 +71,7 @@ function loadActions<T>(path: string, actor: string | null) {
             'next-auth',
             'sharp',
             './event-editor',
+            './event-time',
             './event-visibility',
             './data',
             './utils',

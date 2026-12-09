@@ -4,11 +4,14 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { beforeEach, test } from 'node:test';
 import vm from 'node:vm';
-import { types } from '@vercel/postgres';
 import ts from 'typescript';
 
+import * as drizzle from 'drizzle-orm';
+import * as utils from '../../app/lib/utils.ts';
+import * as calendarDate from '../../app/lib/calendar-date.ts';
 import * as effect from 'effect';
 import { z } from 'zod';
+import { drizzleExecutor } from '../drizzle-database.ts';
 import { postgresFixture } from './postgres.ts';
 
 const adminId = randomUUID();
@@ -79,6 +82,7 @@ const { createEvent, updateEvent } = load<typeof import('../../app/lib/actions')
     './gcs': { getGCSClient: () => ({ bucket() {} }) },
     './event-visibility': visibility,
     './data': {},
+    './event-time': {},
     './utils': {},
     './event-editor': editor,
     './accounting-actions': {},
@@ -207,48 +211,46 @@ test('missing events and database failures return distinct messages without repo
 });
 
 test('PostgreSQL filters member event pages before counting and paginating', async () => {
-  const parseDate = types.getTypeParser(1082);
   let reads = 0;
   await psql(`
     INSERT INTO events (name, date, type, payment)
-    SELECT 'A restricted', CURRENT_DATE + 1, 3, 0 FROM generate_series(1, 8);
+    SELECT 'A restricted', '2026-07-15', 3, 0 FROM generate_series(1, 8);
     INSERT INTO events (name, date, type, payment) VALUES
-      ('B Public', CURRENT_DATE + 1, 1, 0),
-      ('C public', CURRENT_DATE + 1, NULL, 0),
-      ('Archived public', CURRENT_DATE - 7, 1, 0);
+      ('B Public', '2026-07-15', 1, 0),
+      ('C public', '2026-07-15', NULL, 0),
+      ('Archived public', '2026-07-14', 1, 0);
   `);
   const { loadVisibleEvents } = load<typeof import('../../app/lib/event-list')>(
     'app/lib/event-list.ts',
     {
       effect,
+      './calendar-date': calendarDate,
+      './utils': utils,
       'next/cache': { unstable_noStore() {} },
       './event-visibility': visibility,
-      '@vercel/postgres': {
-        sql: {
-          async query(statement: string, values: (string | number | boolean)[]) {
-            reads++;
-            const rows = await query(
-              `SELECT row_to_json(result) FROM (${statement}) AS result`,
-              values,
-            );
+      'drizzle-orm': drizzle,
+      './db': drizzleExecutor(async (statement, values: Parameters<typeof query>[1]) => {
+        reads++;
+        const rows = await query(
+          `SELECT row_to_json(result) FROM (${statement}) AS result`,
+          values,
+        );
+        return {
+          rows: rows.split('\n').map((line) => {
+            const { current_page, total_pages, ...event } = JSON.parse(line);
             return {
-              rows: rows.split('\n').map((line) => {
-                const { current_page, total_pages, date, ...event } = JSON.parse(line);
-                return {
-                  ...event,
-                  current_page: String(current_page),
-                  total_pages: String(total_pages),
-                  date: date === null ? null : parseDate(date),
-                };
-              }),
+              ...event,
+              current_page: String(current_page),
+              total_pages: String(total_pages),
             };
-          },
-        },
-      },
+          }),
+        };
+      }),
     },
   );
+  const now = new Date('2026-07-14T22:30:00Z');
   const search = new URLSearchParams({ sort: 'name', page: '2' });
-  const member = await effect.Effect.runPromise(loadVisibleEvents(search, 'Qnekt'));
+  const member = await effect.Effect.runPromise(loadVisibleEvents(search, 'Qnekt', now));
   assert.equal(reads, 1);
   assert.equal(member.totalPages, 1);
   assert.equal(member.currentPage, 1);
@@ -256,10 +258,10 @@ test('PostgreSQL filters member event pages before counting and paginating', asy
     Array.from(member.events, (event) => event.name),
     ['B Public', 'C public'],
   );
-  assert.ok(member.events[0]?.date instanceof Date);
+  assert.equal(member.events[0]?.date, '2026-07-15');
   assert.equal(member.events[1]?.type, null);
 
-  const privileged = await effect.Effect.runPromise(loadVisibleEvents(search, 'Marskalk'));
+  const privileged = await effect.Effect.runPromise(loadVisibleEvents(search, 'Marskalk', now));
   assert.equal(privileged.totalPages, 2);
   assert.equal(privileged.currentPage, 2);
   assert.deepEqual(
@@ -268,7 +270,7 @@ test('PostgreSQL filters member event pages before counting and paginating', asy
   );
 
   const empty = await effect.Effect.runPromise(
-    loadVisibleEvents(new URLSearchParams({ query: 'restricted', page: '27' }), 'Qnekt'),
+    loadVisibleEvents(new URLSearchParams({ query: 'restricted', page: '27' }), 'Qnekt', now),
   );
   assert.equal(empty.totalPages, 0);
   assert.equal(empty.currentPage, 1);

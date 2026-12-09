@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { DisplayUser } from '@/app/lib/definitions';
+import type { DisplayUser } from '@/app/lib/data';
 import Image from 'next/image';
 import placeholder_image from '@/public/users/tjacknollan_2.jpg';
 
@@ -109,7 +109,7 @@ export default function MemberGallery({ members }: { members: DisplayUser[] }) {
   if (members.length === 0) {
     return <p className="py-8 text-center">Inga medlemmar att visa.</p>;
   }
-  const sortedMembers = ['WraQ', 'Qnekt'].includes(members[0].role)
+  const sortedMembers = ['WraQ', 'Qnekt'].includes(members[0].role ?? '')
     ? [...members].sort((a, b) => a.name.localeCompare(b.name))
     : members;
 

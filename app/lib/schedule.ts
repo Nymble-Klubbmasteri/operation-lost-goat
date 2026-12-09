@@ -1,7 +1,9 @@
-import { sql } from '@vercel/postgres';
+import { sql } from 'drizzle-orm';
+import { getDb, runQuery } from './db';
 import { Data, Effect, Schema } from 'effect';
 import { unstable_noStore as noStore } from 'next/cache';
 import { CalendarDate } from './calendar-date';
+import { stockholmCalendarDate } from './utils';
 
 export type ScheduleView = 'upcoming' | 'all';
 
@@ -24,14 +26,17 @@ export const loadSchedule = Effect.fn('loadSchedule')(function* (
   noStore();
   const readError = (cause: unknown) => new ScheduleReadError({ cause });
   const result = yield* Effect.tryPromise({
-    try: () => sql`
-      SELECT id, name, to_char(events.date, 'YYYY-MM-DD') AS date, type, start_work_time
+    try: () =>
+      runQuery(() =>
+        getDb().execute(sql`
+      SELECT id, name, events.date, type, start_work_time
       FROM events
       WHERE ${userId} = ANY(workers)
         AND (${view}::text = 'all'
-          OR events.date >= (${now.toISOString()}::timestamptz AT TIME ZONE 'Europe/Stockholm')::date)
+          OR events.date >= ${stockholmCalendarDate(now)}::date)
       ORDER BY events.date DESC, id
-    `,
+    `),
+      ),
     catch: readError,
   });
 

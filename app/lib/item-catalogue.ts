@@ -1,4 +1,5 @@
-import { sql } from '@vercel/postgres';
+import { sql } from 'drizzle-orm';
+import { getDb, runQuery } from './db';
 import { Data, Effect, Schema } from 'effect';
 import { unstable_noStore as noStore } from 'next/cache';
 import type { Item } from './definitions';
@@ -39,7 +40,9 @@ export const loadItemCatalogue = Effect.fn('loadItemCatalogue')(function* (
 
   // Keep the count and rows in the same PostgreSQL snapshot. Allow each scan to choose its own plan.
   const result = yield* Effect.tryPromise({
-    try: () => sql<{ current_page: unknown; total_pages: unknown; item: Item | null }>`
+    try: () =>
+      runQuery(() =>
+        getDb().execute<{ current_page: unknown; total_pages: unknown; item: Item | null }>(sql`
       WITH matching AS NOT MATERIALIZED (
         SELECT id, name, price, price_l2, type FROM items WHERE name ILIKE ${pattern}
       ), page_count AS (
@@ -58,7 +61,8 @@ export const loadItemCatalogue = Effect.fn('loadItemCatalogue')(function* (
       SELECT bounds.current_page, bounds.total_pages, to_jsonb(page_items) AS item
       FROM bounds LEFT JOIN page_items ON TRUE
       ORDER BY page_items.name DESC, page_items.id ASC
-    `,
+    `),
+      ),
     catch: toReadError,
   });
 

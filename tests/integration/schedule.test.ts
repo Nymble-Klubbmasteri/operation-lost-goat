@@ -3,7 +3,10 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import vm from 'node:vm';
 import * as effect from 'effect';
+import * as drizzle from 'drizzle-orm';
+import { drizzleExecutor } from '../drizzle-database.ts';
 import ts from 'typescript';
+import * as utils from '../../app/lib/utils.ts';
 import type { ScheduleView } from '../../app/lib/schedule';
 import { postgresFixture } from './postgres.ts';
 
@@ -20,17 +23,17 @@ vm.runInNewContext(compile('app/lib/calendar-date.ts'), {
 });
 const source = compile('app/lib/schedule.ts');
 
-function readSchedule(
-  sql: (parts: TemplateStringsArray, ...values: string[]) => Promise<{ rows: unknown[] }>,
-) {
+function readSchedule(run: (statement: string, values: string[]) => Promise<{ rows: unknown[] }>) {
   const exports = {} as typeof import('../../app/lib/schedule');
   vm.runInNewContext(source, {
     exports,
     require(name: string) {
-      if (name === '@vercel/postgres') return { sql };
+      if (name === './db') return drizzleExecutor(run);
+      if (name === 'drizzle-orm') return drizzle;
       if (name === 'next/cache') return { unstable_noStore() {} };
       if (name === 'effect') return effect;
       if (name === './calendar-date') return calendarDate;
+      if (name === './utils') return utils;
       throw new Error(`Unexpected dependency: ${name}`);
     },
   });
@@ -59,9 +62,8 @@ const { query } = postgresFixture(`
 `);
 
 let reads = 0;
-const schedule = readSchedule(async (parts, ...values) => {
+const schedule = readSchedule(async (statement, values) => {
   reads++;
-  const statement = parts.reduce((sql, part, index) => sql + (index ? `$${index}` : '') + part, '');
   const result = await query(`SELECT row_to_json(shift) FROM (${statement}) AS shift`, values);
   return { rows: result ? result.split('\n').map((line) => JSON.parse(line)) : [] };
 });

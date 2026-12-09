@@ -1,4 +1,4 @@
-import { formatDateToLocal } from '@/app/lib/utils';
+import { formatCalendarDate } from '@/app/lib/utils';
 import { GoToEvent } from './buttons';
 import Link from 'next/link';
 import type { VisibleEvent } from '@/app/lib/event-list';
@@ -54,7 +54,7 @@ export default function EventsTablePage({
                     <p>{event.name}</p>
                   </div>
                   <p className="text-sm text-gray-500 dark:text-gray-400">
-                    {formatDateToLocal(event.date)}
+                    {formatCalendarDate(event.date)}
                   </p>
                 </div>
                 <div className="flex w-full items-center justify-between pt-4">
@@ -118,7 +118,7 @@ export default function EventsTablePage({
                       <p>{event.name}</p>
                     </div>
                   </td>
-                  <td className="whitespace-nowrap px-3 py-3">{formatDateToLocal(event.date)}</td>
+                  <td className="whitespace-nowrap px-3 py-3">{formatCalendarDate(event.date)}</td>
                   <td className="whitespace-nowrap py-3 pl-6 pr-3">
                     <div className="flex justify-end gap-3">
                       <GoToEvent id={event.id} />

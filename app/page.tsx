@@ -1,5 +1,6 @@
 // app/page.tsx
 import { getUpcomingPub } from '@/app/lib/data';
+import { formatCalendarDate } from '@/app/lib/utils';
 import NKMLogo from '@/app/ui/acme-logo';
 import { ArrowRightIcon, UserGroupIcon } from '@heroicons/react/24/outline';
 import Link from 'next/link';
@@ -28,7 +29,7 @@ export default async function Page() {
               <p className="font-semibold">Nästa event:</p>
               <p>{upcoming.name}</p>
               <p>
-                {new Date(upcoming.date).toLocaleDateString('sv-SE', {
+                {formatCalendarDate(upcoming.date, {
                   weekday: 'long',
                   year: 'numeric',
                   month: 'long',

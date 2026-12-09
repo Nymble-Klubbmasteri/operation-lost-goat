@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import { beforeEach, test } from 'node:test';
 import vm from 'node:vm';
 import * as effect from 'effect';
+import * as drizzle from 'drizzle-orm';
+import { drizzleExecutor } from '../drizzle-database.ts';
 import ts from 'typescript';
 import { postgresFixture } from './postgres.ts';
 
@@ -10,14 +12,13 @@ const source = ts.transpileModule(readFileSync('app/lib/strecka-account.ts', 'ut
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
 
-function readAccount(
-  sql: (parts: TemplateStringsArray, ...values: string[]) => Promise<{ rows: unknown[] }>,
-) {
+function readAccount(run: (statement: string, values: string[]) => Promise<{ rows: unknown[] }>) {
   const exports = {} as typeof import('../../app/lib/strecka-account');
   vm.runInNewContext(source, {
     exports,
     require(name: string) {
-      if (name === '@vercel/postgres') return { sql };
+      if (name === './db') return drizzleExecutor(run);
+      if (name === 'drizzle-orm') return drizzle;
       if (name === 'next/cache') return { unstable_noStore() {} };
       if (name === 'effect') return effect;
       throw new Error(`Unexpected dependency: ${name}`);
@@ -47,9 +48,8 @@ beforeEach(() =>
 
 let rowsFromDatabase: unknown[];
 let reads = 0;
-const account = readAccount(async (parts, ...values) => {
+const account = readAccount(async (statement, values) => {
   reads++;
-  const statement = parts.reduce((sql, part, index) => sql + (index ? `$${index}` : '') + part, '');
   const row = await query(
     `SELECT row_to_json(strecka_account) FROM (${statement}) AS strecka_account`,
     values,

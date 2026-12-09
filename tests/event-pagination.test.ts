@@ -5,6 +5,12 @@ import { test } from 'node:test';
 import vm from 'node:vm';
 import ts from 'typescript';
 import * as effect from 'effect';
+import * as drizzle from 'drizzle-orm';
+import * as pgCore from 'drizzle-orm/pg-core';
+import * as utils from '../app/lib/utils.ts';
+import * as calendarDate from '../app/lib/calendar-date.ts';
+import * as schema from '../app/lib/db-schema.ts';
+import { drizzleExecutor, drizzleReads } from './drizzle-database.ts';
 
 function load<Exports>(path: string, dependencies: Record<string, unknown> = {}) {
   const exports = {} as Exports;
@@ -35,9 +41,13 @@ type Query = (statement: string, values: QueryValue[]) => Promise<{ rows: unknow
 
 function eventReader(query: Query) {
   return load<typeof import('../app/lib/event-list')>('app/lib/event-list.ts', {
-    '@vercel/postgres': { sql: { query } },
+    'drizzle-orm': drizzle,
+    'drizzle-orm/pg-core': pgCore,
+    './utils': utils,
+    './db': drizzleExecutor(query),
     'next/cache': { unstable_noStore() {} },
     './event-visibility': visibility,
+    './calendar-date': calendarDate,
     effect,
   }).loadVisibleEvents;
 }
@@ -61,18 +71,14 @@ function fixture() {
       rows: db
         .prepare(
           statement
-            .replaceAll('ILIKE', 'LIKE')
-            .replaceAll('$5::integer', 'CAST($5 AS INTEGER)')
-            .replace(/::(?:boolean|bigint|integer)\b/g, '')
+            .replace(/\bILIKE\b/gi, 'LIKE')
+            .replace(/(\$\d+)::integer/g, 'CAST($1 AS INTEGER)')
+            .replace(/::(?:boolean|bigint|integer|date)\b/g, '')
             .replaceAll('LEAST(', 'MIN(')
             .replaceAll('GREATEST(', 'MAX(')
             .replace(/SELECT COUNT\(\*\)(?=\s+FROM)/g, 'SELECT COUNT(*) AS count'),
         )
-        .all(bindings)
-        .map((row) => ({
-          ...row,
-          date: typeof row.date === 'string' ? new Date(row.date) : row.date,
-        })),
+        .all(bindings),
     };
   };
   const sql = (parts: TemplateStringsArray, ...values: QueryValue[]) =>
@@ -86,7 +92,7 @@ function fixture() {
     effect.Effect.runPromise(
       loadVisibleEvents(new URLSearchParams({ query, page: String(page), sort, order }), role),
     );
-  return { db, sql, loadVisibleEvents, readEvents, queries };
+  return { db, sql, query, loadVisibleEvents, readEvents, queries };
 }
 
 test('member pages filter restricted and historical events before LIMIT and count', async () => {
@@ -105,7 +111,7 @@ test('member pages filter restricted and historical events before LIMIT and coun
     );
     assert.equal(queries.length, 2);
     assert.deepEqual(
-      queries.map(({ values }) => values[3]),
+      queries.map(({ values }) => values[5]),
       [1, 2],
     );
   } finally {
@@ -169,11 +175,18 @@ test('stale and invalid pages clamp; empty searches have no phantom pages', asyn
 });
 
 test('admin count preserves all history and restricted events', async () => {
-  const { db, sql } = fixture();
+  const { db, sql, query } = fixture();
   try {
     const data = load<typeof import('../app/lib/data')>('app/lib/data.ts', {
       './report-unexpected-error': { reportUnexpectedError: assert.fail },
-      '@vercel/postgres': { sql },
+      './db': {
+        sql,
+        ...drizzleReads((statement, values) => query(statement, values as QueryValue[])),
+      },
+      './db-schema': schema,
+      'drizzle-orm': drizzle,
+      'drizzle-orm/pg-core': pgCore,
+      './utils': utils,
       'next/cache': { unstable_noStore() {} },
     });
     assert.equal(await data.fetchEventsPagesAdmin(''), 29);
@@ -188,7 +201,7 @@ test('untrusted search is bound and sort/direction use allowlists', async () => 
     await readEvents("' OR true --", 1, 'Qnekt');
     assert.ok(!queries[0].statement.includes("' OR true --"));
     await readEvents('', 1, 'Qnekt', 'name; DROP TABLE events', 'DESC; DROP TABLE events');
-    assert.match(queries.at(-1)?.statement ?? '', /ORDER BY date ASC, id ASC/);
+    assert.match(queries.at(-1)?.statement ?? '', /ORDER BY "date" ASC, id ASC/);
   } finally {
     db.close();
   }
@@ -245,17 +258,23 @@ test('the detail route checks account existence with the event and keeps role-ba
   }
 });
 
-test('the existing 24-hour cutoff includes recent events but excludes older ones', async () => {
-  const { db, readEvents } = fixture();
+test('upcoming events start on the current Stockholm calendar day', async () => {
+  const { db, loadVisibleEvents } = fixture();
   try {
     const insert = db.prepare('INSERT INTO events VALUES (?, ?, ?, ?)');
-    insert.run('recent', 'Boundary recent', new Date(Date.now() - 23 * 3600000).toISOString(), 1);
-    insert.run('expired', 'Boundary expired', new Date(Date.now() - 25 * 3600000).toISOString(), 1);
-    const result = await readEvents('Boundary', 1, 'Qnekt');
+    insert.run('yesterday', 'Boundary yesterday', '2026-07-14', 1);
+    insert.run('today', 'Boundary today', '2026-07-15', 1);
+    const result = await effect.Effect.runPromise(
+      loadVisibleEvents(
+        new URLSearchParams({ query: 'Boundary' }),
+        'Qnekt',
+        new Date('2026-07-14T22:30:00Z'),
+      ),
+    );
     assert.equal(result.totalPages, 1);
     assert.deepEqual(
       Array.from(result.events, (event) => event.id),
-      ['recent'],
+      ['today'],
     );
   } finally {
     db.close();
@@ -329,8 +348,8 @@ test('repeated URL parameters use their first value and the page redirects to on
       { message: '/dashboard/events?query=public&page=2&sort=name&order=DESC' },
     );
     assert.equal(queries[0].values[0], '%public%');
-    assert.match(queries[0].statement, /ORDER BY name DESC/);
-    assert.equal(queries[0].values[3], 2);
+    assert.match(queries[0].statement, /ORDER BY "name" DESC/);
+    assert.equal(queries[0].values[5], 2);
     assert.equal(queries.length, 1);
   } finally {
     db.close();

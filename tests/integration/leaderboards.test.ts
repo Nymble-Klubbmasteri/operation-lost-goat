@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import { beforeEach, test } from 'node:test';
 import vm from 'node:vm';
 import * as effect from 'effect';
+import * as drizzle from 'drizzle-orm';
+import { drizzleExecutor } from '../drizzle-database.ts';
 import ts from 'typescript';
 import { postgresFixture } from './postgres.ts';
 
@@ -11,13 +13,14 @@ const source = ts.transpileModule(readFileSync('app/lib/leaderboards.ts', 'utf8'
 }).outputText;
 
 function readLeaderboards(
-  sql: (parts: TemplateStringsArray, ...values: string[]) => Promise<{ rows: unknown[] }>,
+  run: (statement: string, values: string[]) => Promise<{ rows: unknown[] }>,
 ) {
   const exports = {} as typeof import('../../app/lib/leaderboards');
   vm.runInNewContext(source, {
     exports,
     require(name: string) {
-      if (name === '@vercel/postgres') return { sql };
+      if (name === './db') return drizzleExecutor(run);
+      if (name === 'drizzle-orm') return drizzle;
       if (name === 'next/cache') return { unstable_noStore() {} };
       if (name === 'effect') return effect;
       throw new Error(`Unexpected dependency: ${name}`);
@@ -32,9 +35,8 @@ const { psql, query } = postgresFixture(`
 `);
 
 let reads = 0;
-const leaderboards = readLeaderboards(async (parts, ...values) => {
+const leaderboards = readLeaderboards(async (statement, values) => {
   reads++;
-  const statement = parts.reduce((sql, part, index) => sql + (index ? `$${index}` : '') + part, '');
   const row = await query(`SELECT row_to_json(scores) FROM (${statement}) AS scores`, values);
   return { rows: row ? [JSON.parse(row)] : [] };
 });

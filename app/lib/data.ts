@@ -1,16 +1,21 @@
-import { sql } from '@vercel/postgres';
 import {
-  User,
-  UsersTable,
-  UserForm,
-  UserField,
-  EventsTable,
-  EventForm,
-  DisplayUser,
-  Setting,
-  TimeReport,
-  PicklistItem,
-} from '@/app/lib/definitions';
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  getTableColumns,
+  gte,
+  ilike,
+  inArray,
+  or,
+  sql,
+} from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
+import { getDb, runQuery } from './db';
+import { events, items, logs, settings, streck, users } from './db-schema';
+import { stockholmCalendarDate } from './utils';
+import type { User, UserForm, EventForm, TimeReport, PicklistItem } from '@/app/lib/definitions';
 import { unstable_noStore as noStore } from 'next/cache';
 import { reportUnexpectedError } from './report-unexpected-error';
 
@@ -19,7 +24,8 @@ const ITEMS_PER_PAGE = 7;
 export async function fetchUserById(id: string) {
   noStore();
   try {
-    const data = await sql<UserForm>`
+    const data = await runQuery(() =>
+      getDb().execute<UserForm>(sql`
       SELECT
         id,
         name,
@@ -37,7 +43,8 @@ export async function fetchUserById(id: string) {
         food_pref
       FROM users
       WHERE users.id = ${id};
-    `;
+    `),
+    );
 
     const user = data.rows.map((user) => ({
       ...user,
@@ -52,7 +59,8 @@ export async function fetchEventById(id: string, viewerId: string | null = null)
   noStore();
 
   try {
-    const data = await sql<EventForm>`
+    const data = await runQuery(() =>
+      getDb().execute<EventForm>(sql`
       SELECT
         events.id,
         events.name,
@@ -72,7 +80,8 @@ export async function fetchEventById(id: string, viewerId: string | null = null)
       FROM events
       WHERE events.id = ${id}
         AND (${viewerId}::uuid IS NULL OR EXISTS (SELECT 1 FROM users WHERE id = ${viewerId}));
-    `;
+    `),
+    );
 
     return data.rows[0];
   } catch (error) {
@@ -83,37 +92,23 @@ export async function fetchEventById(id: string, viewerId: string | null = null)
 export async function fetchUsers() {
   noStore();
   try {
-    const data = await sql<UserField>`
-      SELECT
-        id,
-        name
-      FROM users
-      ORDER BY name ASC
-    `;
-
-    const users = data.rows;
-    return users;
-  } catch (err) {
-    throw new Error('Failed to fetch all users.', { cause: err });
+    return await runQuery(() =>
+      getDb().select({ id: users.id, name: users.name }).from(users).orderBy(asc(users.name)),
+    );
+  } catch (error) {
+    throw new Error('Failed to fetch all users.', { cause: error });
   }
 }
 
 export async function fetchItems() {
   noStore();
   try {
-    const query = await sql<{
-      id: number;
-      type: number;
-      name: string;
-    }>`
-      SELECT
-        id,
-        type,
-        name
-      FROM items
-      ORDER BY name DESC;
-    `;
-    return query.rows;
+    return await runQuery(() =>
+      getDb()
+        .select({ id: items.id, type: items.type, name: items.name })
+        .from(items)
+        .orderBy(desc(items.name)),
+    );
   } catch (error) {
     throw new Error('Failed to fetch items.', { cause: error });
   }
@@ -121,7 +116,9 @@ export async function fetchItems() {
 
 export async function getUser(email: string) {
   try {
-    const user = await sql`SELECT * FROM users WHERE email=${email}`;
+    const user = await runQuery(() =>
+      getDb().execute(sql`SELECT * FROM users WHERE email=${email}`),
+    );
     return user.rows[0] as User;
   } catch (error) {
     throw new Error('Failed to fetch user.', { cause: error });
@@ -131,34 +128,43 @@ export async function getUser(email: string) {
 export async function fetchEventsPagesAdmin(query: string) {
   noStore();
   try {
-    const count = await sql`
-      SELECT COUNT(*)
-        FROM events
-        WHERE
-          events.name ILIKE ${`%${query}%`}
-    `;
-
-    const totalPages = Math.ceil(Number(count.rows[0].count) / ITEMS_PER_PAGE);
-    return totalPages;
+    const [result] = await runQuery(() =>
+      getDb()
+        .select({ total: count() })
+        .from(events)
+        .where(ilike(events.name, `%${query}%`)),
+    );
+    return Math.ceil(result.total / ITEMS_PER_PAGE);
   } catch (error) {
     throw new Error('Failed to fetch number of events.', { cause: error });
   }
 }
 
+function userSearch(query: string, searchNickname: boolean) {
+  const pattern = `%${query}%`;
+  return or(
+    ilike(users.email, pattern),
+    ilike(users.name, pattern),
+    ilike(users.role, pattern),
+    ilike(sql`${users.balance}::text`, pattern),
+    searchNickname ? ilike(users.nickname, `%${query}`) : undefined,
+  );
+}
+
+function streckUserSearch(query: string) {
+  return and(
+    userSearch(query, false),
+    or(ilike(users.role, 'Marskalk'), ilike(users.role, 'WraQ'), ilike(users.role, 'Qnekt')),
+  );
+}
+
 export async function fetchUsersPages(query: string) {
   noStore();
   try {
-    const count = await sql`
-      SELECT COUNT(*)
-        FROM users
-        WHERE 
-          users.email ILIKE ${`%${query}%`} OR
-          users.name ILIKE ${`%${query}%`} OR
-          users.balance::text ILIKE ${`%${query}%`} 
-    `;
-
-    const totalPages = Math.ceil(Number(count.rows[0].count) / ITEMS_PER_PAGE);
-    return totalPages;
+    const [result] = await runQuery(() =>
+      getDb().select({ total: count() }).from(users).where(userSearch(query, true)),
+    );
+    return Math.ceil(result.total / ITEMS_PER_PAGE);
   } catch (error) {
     throw new Error('Failed to fetch number of users.', { cause: error });
   }
@@ -167,209 +173,55 @@ export async function fetchUsersPages(query: string) {
 export async function fetchStreckUsersPages(query: string) {
   noStore();
   try {
-    const count = await sql`
-      SELECT COUNT(*)
-        FROM users
-        WHERE 
-          (users.email ILIKE ${`%${query}%`} OR
-          users.name ILIKE ${`%${query}%`} OR
-          users.balance::text ILIKE ${`%${query}%`}) AND
-          (users.role ILIKE 'Marskalk' OR 
-          users.role ILIKE 'WraQ' OR
-          users.role ILIKE 'Qnekt')
-    `;
-
-    const totalPages = Math.ceil(Number(count.rows[0].count) / ITEMS_PER_PAGE);
-    return totalPages;
+    const [result] = await runQuery(() =>
+      getDb().select({ total: count() }).from(users).where(streckUserSearch(query)),
+    );
+    return Math.ceil(result.total / ITEMS_PER_PAGE);
   } catch (error) {
     throw new Error('Failed to fetch number of users.', { cause: error });
   }
 }
 
+const userList = {
+  id: users.id,
+  name: users.name,
+  email: users.email,
+  image_nice_url: users.image_nice_url,
+  image_chaotic_url: users.image_chaotic_url,
+  balance: users.balance,
+  role: users.role,
+};
+
+const userSortColumns = {
+  name: users.name,
+  email: users.email,
+  role: users.role,
+  balance: users.balance,
+};
+
 export async function fetchFilteredUsers(
   query: string,
   currentPage: number,
-  sort: 'name' | 'email' | 'role' | 'balance' = 'name',
+  sort: keyof typeof userSortColumns = 'name',
   order: 'DESC' | 'ASC' = 'ASC',
 ) {
   noStore();
   const offset = (currentPage - 1) * ITEMS_PER_PAGE;
-
   try {
-    let queryResult;
-    if (sort === 'name' && order === 'ASC') {
-      queryResult = await sql<UsersTable>`
-        SELECT
-          users.id,
-          users.name,
-          users.email,
-          users.image_nice_url,
-          users.image_chaotic_url,
-          users.balance,
-          users.role,
-          users.nickname
-        FROM users
-        WHERE
-          users.name ILIKE ${`%${query}%`} OR
-          users.email ILIKE ${`%${query}%`} OR 
-          users.role ILIKE ${`%${query}%`} OR 
-          users.nickname ILIKE ${`%${query}`} OR
-          users.balance::text ILIKE ${`%${query}%`} 
-        ORDER BY users.name ASC
-        LIMIT ${ITEMS_PER_PAGE} OFFSET ${offset}
-      `;
-    } else if (sort === 'name' && order === 'DESC') {
-      queryResult = await sql<UsersTable>`
-        SELECT
-          users.id,
-          users.name,
-          users.email,
-          users.image_nice_url,
-          users.image_chaotic_url,
-          users.balance,
-          users.role,
-          users.nickname
-        FROM users
-        WHERE
-          users.name ILIKE ${`%${query}%`} OR
-          users.email ILIKE ${`%${query}%`} OR 
-          users.role ILIKE ${`%${query}%`} OR 
-          users.nickname ILIKE ${`%${query}`} OR
-          users.balance::text ILIKE ${`%${query}%`} 
-        ORDER BY users.name DESC
-        LIMIT ${ITEMS_PER_PAGE} OFFSET ${offset}
-      `;
-    } else if (sort === 'email' && order === 'ASC') {
-      queryResult = await sql<UsersTable>`
-        SELECT
-          users.id,
-          users.name,
-          users.email,
-          users.image_nice_url,
-          users.image_chaotic_url,
-          users.balance,
-          users.role,
-          users.nickname
-        FROM users
-        WHERE
-          users.name ILIKE ${`%${query}%`} OR
-          users.email ILIKE ${`%${query}%`} OR 
-          users.role ILIKE ${`%${query}%`} OR 
-          users.nickname ILIKE ${`%${query}`} OR
-          users.balance::text ILIKE ${`%${query}%`} 
-        ORDER BY users.email ASC
-        LIMIT ${ITEMS_PER_PAGE} OFFSET ${offset}
-      `;
-    } else if (sort === 'email' && order === 'DESC') {
-      queryResult = await sql<UsersTable>`
-        SELECT
-          users.id,
-          users.name,
-          users.email,
-          users.image_nice_url,
-          users.image_chaotic_url,
-          users.balance,
-          users.role,
-          users.nickname
-        FROM users
-        WHERE
-          users.name ILIKE ${`%${query}%`} OR
-          users.email ILIKE ${`%${query}%`} OR 
-          users.role ILIKE ${`%${query}%`} OR 
-          users.nickname ILIKE ${`%${query}`} OR
-          users.balance::text ILIKE ${`%${query}%`} 
-        ORDER BY users.email DESC
-        LIMIT ${ITEMS_PER_PAGE} OFFSET ${offset}
-      `;
-    } else if (sort === 'role' && order === 'ASC') {
-      queryResult = await sql<UsersTable>`
-        SELECT
-          users.id,
-          users.name,
-          users.email,
-          users.image_nice_url,
-          users.image_chaotic_url,
-          users.balance,
-          users.role,
-          users.nickname
-        FROM users
-        WHERE
-          users.name ILIKE ${`%${query}%`} OR
-          users.email ILIKE ${`%${query}%`} OR 
-          users.role ILIKE ${`%${query}%`} OR 
-          users.nickname ILIKE ${`%${query}`} OR
-          users.balance::text ILIKE ${`%${query}%`} 
-        ORDER BY users.role ASC
-        LIMIT ${ITEMS_PER_PAGE} OFFSET ${offset}
-      `;
-    } else if (sort === 'role' && order === 'DESC') {
-      queryResult = await sql<UsersTable>`
-        SELECT
-          users.id,
-          users.name,
-          users.email,
-          users.image_nice_url,
-          users.image_chaotic_url,
-          users.balance,
-          users.role,
-          users.nickname
-        FROM users
-        WHERE
-          users.name ILIKE ${`%${query}%`} OR
-          users.email ILIKE ${`%${query}%`} OR 
-          users.role ILIKE ${`%${query}%`} OR 
-          users.nickname ILIKE ${`%${query}`} OR
-          users.balance::text ILIKE ${`%${query}%`} 
-        ORDER BY users.role DESC
-        LIMIT ${ITEMS_PER_PAGE} OFFSET ${offset}
-      `;
-    } else if (sort === 'balance' && order === 'ASC') {
-      queryResult = await sql<UsersTable>`
-        SELECT
-          users.id,
-          users.name,
-          users.email,
-          users.image_nice_url,
-          users.image_chaotic_url,
-          users.balance,
-          users.role,
-          users.nickname
-        FROM users
-        WHERE
-          users.name ILIKE ${`%${query}%`} OR
-          users.email ILIKE ${`%${query}%`} OR 
-          users.role ILIKE ${`%${query}%`} OR 
-          users.nickname ILIKE ${`%${query}`} OR
-          users.balance::text ILIKE ${`%${query}%`} 
-        ORDER BY users.balance ASC
-        LIMIT ${ITEMS_PER_PAGE} OFFSET ${offset}
-      `;
-    } else if (sort === 'balance' && order === 'DESC') {
-      queryResult = await sql<UsersTable>`
-        SELECT
-          users.id,
-          users.name,
-          users.email,
-          users.image_nice_url,
-          users.image_chaotic_url,
-          users.balance,
-          users.role,
-          users.nickname
-        FROM users
-        WHERE
-          users.name ILIKE ${`%${query}%`} OR
-          users.email ILIKE ${`%${query}%`} OR 
-          users.role ILIKE ${`%${query}%`} OR 
-          users.nickname ILIKE ${`%${query}`} OR
-          users.balance::text ILIKE ${`%${query}%`} 
-        ORDER BY users.balance DESC
-        LIMIT ${ITEMS_PER_PAGE} OFFSET ${offset}
-      `;
-    } else {
-      throw new Error('This shouldnt happen!');
+    if (!Object.hasOwn(userSortColumns, sort) || (order !== 'ASC' && order !== 'DESC')) {
+      throw new Error('Invalid user ordering');
     }
-
-    return queryResult.rows;
+    const column = userSortColumns[sort];
+    const ordering = order === 'DESC' ? desc(column) : asc(column);
+    return await runQuery(() =>
+      getDb()
+        .select({ ...userList, nickname: users.nickname })
+        .from(users)
+        .where(userSearch(query, true))
+        .orderBy(ordering, asc(users.id))
+        .limit(ITEMS_PER_PAGE)
+        .offset(offset),
+    );
   } catch (error) {
     throw new Error('Failed to fetch users.', { cause: error });
   }
@@ -378,31 +230,16 @@ export async function fetchFilteredUsers(
 export async function fetchStreckFilteredUsers(query: string, currentPage: number) {
   noStore();
   const offset = (currentPage - 1) * ITEMS_PER_PAGE;
-
   try {
-    const users = await sql<UsersTable>`
-      SELECT
-        users.id,
-        users.name,
-        users.email,
-        users.image_nice_url,
-        users.image_chaotic_url,
-        users.balance,
-        users.role
-      FROM users
-      WHERE
-        (users.name ILIKE ${`%${query}%`} OR
-        users.email ILIKE ${`%${query}%`} OR 
-        users.role ILIKE ${`%${query}%`} OR 
-        users.balance::text ILIKE ${`%${query}%`}) AND
-        (users.role ILIKE 'Marskalk' OR
-        users.role ILIKE 'WraQ' OR
-        users.role ILIKE 'Qnekt')
-      ORDER BY users.name ASC
-      LIMIT ${ITEMS_PER_PAGE} OFFSET ${offset}
-    `;
-
-    return users.rows;
+    return await runQuery(() =>
+      getDb()
+        .select(userList)
+        .from(users)
+        .where(streckUserSearch(query))
+        .orderBy(asc(users.name), asc(users.id))
+        .limit(ITEMS_PER_PAGE)
+        .offset(offset),
+    );
   } catch (error) {
     throw new Error('Failed to fetch users.', { cause: error });
   }
@@ -414,40 +251,19 @@ export async function fetchFilteredEventsAdmin(
   sort: 'name' | 'date' = 'date',
 ) {
   noStore();
-  const orderByColumn = sort === 'name' ? 'name' : 'date';
+  const sortColumn = sort === 'name' ? events.name : events.date;
   const offset = (currentPage - 1) * ITEMS_PER_PAGE;
 
   try {
-    let queryResult;
-    if (orderByColumn === 'name') {
-      queryResult = await sql<EventsTable>`
-        SELECT
-          events.id,
-          events.name,
-          events.date,
-          events.type
-        FROM events
-        WHERE
-          events.name ILIKE ${`%${query}%`}
-        ORDER BY events.name DESC
-        LIMIT ${ITEMS_PER_PAGE} OFFSET ${offset}
-      `;
-    } else {
-      queryResult = await sql<EventsTable>`
-        SELECT
-          events.id,
-          events.name,
-          events.date,
-          events.type
-        FROM events
-        WHERE
-          events.name ILIKE ${`%${query}%`}
-        ORDER BY events.date DESC
-        LIMIT ${ITEMS_PER_PAGE} OFFSET ${offset}
-      `;
-    }
-
-    return queryResult.rows;
+    return await runQuery(() =>
+      getDb()
+        .select({ id: events.id, name: events.name, date: events.date, type: events.type })
+        .from(events)
+        .where(ilike(events.name, `%${query}%`))
+        .orderBy(desc(sortColumn), asc(events.id))
+        .limit(ITEMS_PER_PAGE)
+        .offset(offset),
+    );
   } catch (error) {
     throw new Error('Failed to fetch events.', { cause: error });
   }
@@ -456,7 +272,8 @@ export async function fetchFilteredEventsAdmin(
 export async function fetchTimeReport(event_id: string, user_id: string) {
   noStore();
   try {
-    const report = await sql<TimeReport>`
+    const report = await runQuery(() =>
+      getDb().execute<TimeReport>(sql`
       SELECT
         event_id,
         user_id,
@@ -465,7 +282,8 @@ export async function fetchTimeReport(event_id: string, user_id: string) {
       FROM time_reports
       WHERE
         (event_id = ${event_id}) AND (user_id = ${user_id});
-    `;
+    `),
+    );
 
     return report.rows.length != 0 ? report.rows[0] : null;
   } catch (error) {
@@ -477,15 +295,20 @@ export async function fetchUserStrecks(id: string) {
   noStore();
 
   try {
-    const result = await sql`
-      SELECT *
-      FROM streck
-      WHERE
-        streck.user_id = ${id}
-        AND (num_streck IS DISTINCT FROM 0 OR amount IS DISTINCT FROM 0)
-    `;
-
-    return result.rows;
+    return await runQuery(() =>
+      getDb()
+        .select()
+        .from(streck)
+        .where(
+          and(
+            eq(streck.user_id, id),
+            or(
+              sql`${streck.num_streck} IS DISTINCT FROM 0`,
+              sql`${streck.amount} IS DISTINCT FROM 0`,
+            ),
+          ),
+        ),
+    );
   } catch (error) {
     throw new Error('Failed to fetch users streck', { cause: error });
   }
@@ -493,15 +316,16 @@ export async function fetchUserStrecks(id: string) {
 
 export async function fetchUserLogs(id: string) {
   noStore();
+  const admins = alias(users, 'admins');
 
   try {
-    const result = await sql`
-      SELECT logs.*, admins.name AS admin_name
-      FROM logs
-      LEFT JOIN users AS admins ON logs.admin_id = admins.id
-      WHERE logs.user_id = ${id}
-    `;
-    return result.rows;
+    return await runQuery(() =>
+      getDb()
+        .select({ ...getTableColumns(logs), admin_name: admins.name })
+        .from(logs)
+        .leftJoin(admins, eq(logs.admin_id, admins.id))
+        .where(eq(logs.user_id, id)),
+    );
   } catch (error) {
     throw new Error('Failed to fetch users logs', { cause: error });
   }
@@ -509,32 +333,27 @@ export async function fetchUserLogs(id: string) {
 
 export async function fetchAllStreck() {
   noStore();
-  try {
-    const result = await sql`
-      SELECT *
-      FROM streck
-    `;
 
-    return result.rows;
+  try {
+    return await runQuery(() => getDb().select().from(streck));
   } catch (error) {
     throw new Error('Failed to fetch all streck', { cause: error });
   }
 }
 
+const publicProfile = {
+  name: users.name,
+  image_nice_url: users.image_nice_url,
+  image_chaotic_url: users.image_chaotic_url,
+  role: users.role,
+  likes: users.likes,
+  dislikes: users.dislikes,
+};
+
 export async function fetchUsersForDisplay() {
   noStore();
   try {
-    const res = await sql<DisplayUser>`
-      SELECT
-        name,
-        role,
-        image_nice_url,
-        image_chaotic_url,
-        likes,
-        dislikes
-      FROM users
-    `;
-    return res.rows;
+    return await runQuery(() => getDb().select(publicProfile).from(users));
   } catch (error) {
     reportUnexpectedError(error);
   }
@@ -543,139 +362,69 @@ export async function fetchUsersForDisplay() {
 export async function fetchMembersByRole(role: string) {
   noStore();
   try {
-    // These records are passed to a public client component. Never select private user fields.
-    const result = await sql<DisplayUser>`
-      SELECT
-        name,
-        image_nice_url,
-        image_chaotic_url,
-        role,
-        likes,
-        dislikes,
-        nickname,
-        title,
-        priority
-      FROM users
-      WHERE role = ${role}
-      ORDER BY priority ASC
-    `;
-
-    return result.rows.map((row) => ({
-      name: row.name,
-      image_nice_url: row.image_nice_url,
-      image_chaotic_url: row.image_chaotic_url,
-      role: row.role,
-      likes: row.likes,
-      dislikes: row.dislikes,
-      nickname: row.nickname,
-      title: row.title,
-      priority: row.priority,
-    }));
+    return await runQuery(() =>
+      getDb()
+        .select({
+          ...publicProfile,
+          nickname: users.nickname,
+          title: users.title,
+          priority: users.priority,
+        })
+        .from(users)
+        .where(eq(users.role, role))
+        .orderBy(asc(users.priority)),
+    );
   } catch (error) {
     throw new Error(`Failed to fetch members with role: ${role}`, { cause: error });
   }
 }
 
+export type DisplayUser = Awaited<ReturnType<typeof fetchMembersByRole>>[number];
+
 export async function getUpcomingPub() {
   try {
-    const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-
-    const res = await sql<EventsTable>`
-      SELECT 
-        *
-      FROM
-        events
-      WHERE
-        (type = 1 OR type = 2)
-        AND
-        events.date > ${twentyFourHoursAgo}
-      ORDER BY date ASC
-      LIMIT 1
-    `;
-
-    return res.rows[0];
+    const [upcoming] = await runQuery(() =>
+      getDb()
+        .select({ name: events.name, date: events.date })
+        .from(events)
+        .where(and(inArray(events.type, [1, 2]), gte(events.date, stockholmCalendarDate())))
+        .orderBy(asc(events.date), asc(events.id))
+        .limit(1),
+    );
+    return upcoming;
   } catch (error) {
     throw new Error('Failed to fetch upcoming event.', { cause: error });
   }
 }
 
-export async function getStreckPrice() {
+async function getSetting(key: string) {
   noStore();
   try {
-    const res = await sql<Setting>`
-    SELECT
-      *
-    FROM
-      settings
-    WHERE
-      key = 'streck_price'
-    `;
-    return res.rows[0];
+    const [setting] = await runQuery(() =>
+      getDb().select().from(settings).where(eq(settings.key, key)),
+    );
+    return setting;
   } catch (error) {
     reportUnexpectedError(error);
   }
 }
 
-export async function getSwishNumber() {
-  noStore();
-  try {
-    const res = await sql<Setting>`
-    SELECT
-      *
-    FROM
-      settings
-    WHERE
-      key = 'swish_number'
-    `;
-    return res.rows[0];
-  } catch (error) {
-    reportUnexpectedError(error);
-  }
-}
-
-export async function getFlipperCode() {
-  noStore();
-  try {
-    const res = await sql<Setting>`
-    SELECT
-      *
-    FROM
-      settings
-    WHERE
-      key = 'flipper_kod'
-    `;
-    return res.rows[0];
-  } catch (error) {
-    reportUnexpectedError(error);
-  }
-}
-
-export async function getSkoldCode() {
-  noStore();
-  try {
-    const res = await sql<Setting>`
-    SELECT
-      *
-    FROM
-      settings
-    WHERE
-      key = 'skold_kod'
-    `;
-    return res.rows[0];
-  } catch (error) {
-    reportUnexpectedError(error);
-  }
-}
+export const getStreckPrice = () => getSetting('streck_price');
+export const getSwishNumber = () => getSetting('swish_number');
+export const getFlipperCode = () => getSetting('flipper_kod');
+export const getSkoldCode = () => getSetting('skold_kod');
 
 export async function fetchBank() {
   noStore();
   try {
-    const result = await sql`
+    const result = await runQuery(() =>
+      getDb().execute(sql`
       SELECT
         COALESCE(SUM(u.balance), 0) as bank_amount
       FROM
         users u
-    `;
+    `),
+    );
 
     return result.rows[0];
   } catch (error) {
@@ -686,7 +435,8 @@ export async function fetchBank() {
 export async function fetchPicklist(event_id: string) {
   noStore();
   try {
-    const picklist = await sql<PicklistItem>`
+    const picklist = await runQuery(() =>
+      getDb().execute<PicklistItem>(sql`
       SELECT
         picklist_items.item_id,
         items.name,
@@ -696,7 +446,8 @@ export async function fetchPicklist(event_id: string) {
         ON picklist_items.item_id = items.id
       WHERE
         picklist_items.event_id = ${event_id};
-    `;
+    `),
+    );
 
     return picklist.rows === undefined ? [] : picklist.rows;
   } catch (error) {

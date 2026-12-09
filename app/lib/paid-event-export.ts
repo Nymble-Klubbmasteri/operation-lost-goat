@@ -1,4 +1,6 @@
-import { sql } from '@vercel/postgres';
+import { sql } from 'drizzle-orm';
+import { CalendarDate } from './calendar-date';
+import { getDb, runQuery } from './db';
 import { Data, Effect, Schema } from 'effect';
 import { unstable_noStore as noStore } from 'next/cache';
 
@@ -10,7 +12,7 @@ const Worker = Schema.Struct({
 const ExportedEvent = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
-  date: Schema.Date,
+  date: CalendarDate,
   type: Schema.Literals([3, 4]),
   workers: Schema.Array(Schema.NullOr(Worker)),
   start_work_time: OptionalText,
@@ -22,13 +24,15 @@ const decodeExportedEvents = Schema.decodeUnknownEffect(Schema.Array(ExportedEve
 class PaidEventsReadError extends Data.TaggedError('PaidEventsReadError')<{ cause: unknown }> {}
 
 export const loadPaidEventExport = Effect.fn('loadPaidEventExport')(function* (
-  from: string,
-  to: string,
+  from: CalendarDate,
+  to: CalendarDate,
 ) {
   noStore();
   const readError = (cause: unknown) => new PaidEventsReadError({ cause });
   const result = yield* Effect.tryPromise({
-    try: () => sql`
+    try: () =>
+      runQuery(() =>
+        getDb().execute(sql`
       WITH paid_events AS (
         SELECT id, name, date, type, workers, start_work_time, end_work_time, payment
         FROM events
@@ -63,7 +67,8 @@ export const loadPaidEventExport = Effect.fn('loadPaidEventExport')(function* (
       FROM paid_events e
       LEFT JOIN rosters ON rosters.event_id = e.id
       ORDER BY e.date, e.id
-    `,
+    `),
+      ),
     catch: readError,
   });
 
