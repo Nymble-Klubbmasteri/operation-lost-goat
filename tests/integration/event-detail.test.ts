@@ -9,7 +9,7 @@ import * as pgCore from 'drizzle-orm/pg-core';
 import * as utils from '../../app/lib/utils.ts';
 import * as schema from '../../app/lib/db-schema.ts';
 import ts from 'typescript';
-import { drizzleExecutor } from '../drizzle-database.ts';
+import { drizzleReads } from '../drizzle-database.ts';
 import { postgresFixture } from './postgres.ts';
 
 const viewerId = randomUUID();
@@ -49,10 +49,10 @@ function load<Exports>(path: string) {
         if (name === 'next/cache') return { unstable_noStore() {} };
         if (name === './report-unexpected-error') return { reportUnexpectedError: assert.fail };
         assert.equal(name, './db');
-        return drizzleExecutor(async (statement, values: (string | null)[]) => {
+        return drizzleReads(async (statement, values: (string | null | string[])[]) => {
           const result = await query(
             `SELECT row_to_json(row) FROM (${statement.trim().replace(/;$/, '')}) AS row`,
-            values,
+            values.map((value) => (Array.isArray(value) ? '{' + value.join(',') + '}' : value)),
           );
           return { rows: result ? result.split('\n').map((line) => JSON.parse(line)) : [] };
         });
@@ -76,7 +76,9 @@ test('the event query can guard against a deleted viewer and still supports its 
 test('the roster query binds UUIDs and returns only names in each original roster order', async () => {
   const event = await fetchEventById(eventId, viewerId);
   assert.ok(event);
-  const result = await effect.Effect.runPromise(loadEventRoster(event.workers, event.reserves));
+  const result = await effect.Effect.runPromise(
+    loadEventRoster(event.workers ?? [], event.reserves ?? []),
+  );
   const bea = { name: 'Bea', nickname: 'B' };
   assert.deepEqual(JSON.parse(JSON.stringify(result)), {
     workers: [bea, bea],

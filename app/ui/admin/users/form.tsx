@@ -33,7 +33,7 @@ export default function Form({ user }: { user: UserForm | null }) {
                 id="name"
                 name="name"
                 type="text"
-                defaultValue={user ? user.name : ''}
+                defaultValue={user?.name ?? ''}
                 placeholder="Ange namn..."
                 className="peer block w-full rounded-md border border-gray-200 bg-white py-2 pl-10 text-sm text-gray-900 outline-2 placeholder:text-gray-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:placeholder:text-gray-400"
                 required
@@ -54,7 +54,7 @@ export default function Form({ user }: { user: UserForm | null }) {
                 id="nickname"
                 name="nickname"
                 type="text"
-                defaultValue={user ? user.nickname : ''}
+                defaultValue={user?.nickname ?? ''}
                 placeholder="Ange smeknamn..."
                 className="peer block w-full rounded-md border border-gray-200 bg-white py-2 pl-10 text-sm text-gray-900 outline-2 placeholder:text-gray-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:placeholder:text-gray-400"
                 required
@@ -75,7 +75,7 @@ export default function Form({ user }: { user: UserForm | null }) {
                 id="title"
                 name="title"
                 type="text"
-                defaultValue={user ? user.title : ''}
+                defaultValue={user?.title ?? ''}
                 placeholder="Ange titel... e.g. Klubbmästare"
                 className="peer block w-full rounded-md border border-gray-200 bg-white py-2 pl-10 text-sm text-gray-900 outline-2 placeholder:text-gray-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:placeholder:text-gray-400"
               />
@@ -95,7 +95,7 @@ export default function Form({ user }: { user: UserForm | null }) {
                 id="email"
                 name="email"
                 type="text"
-                defaultValue={user ? user.email : ''}
+                defaultValue={user?.email ?? ''}
                 placeholder="Ange email..."
                 className="peer block w-full rounded-md border border-gray-200 bg-white py-2 pl-10 text-sm text-gray-900 outline-2 placeholder:text-gray-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:placeholder:text-gray-400"
                 required
@@ -168,7 +168,7 @@ export default function Form({ user }: { user: UserForm | null }) {
                 id="priority"
                 name="priority"
                 type="number"
-                defaultValue={user ? user.priority : 10}
+                defaultValue={user?.priority ?? 10}
                 placeholder="Ange prioritet..."
                 className="peer block w-full rounded-md border border-gray-200 bg-white py-2 pl-10 text-sm text-gray-900 outline-2 placeholder:text-gray-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:placeholder:text-gray-400"
                 required
@@ -188,12 +188,12 @@ export default function Form({ user }: { user: UserForm | null }) {
               <select
                 id="role"
                 name="role"
-                {...(user ? { defaultValue: user.role } : {})}
+                defaultValue={user?.role ?? ''}
                 className="peer block w-full rounded-md border border-gray-200 bg-white py-2 pl-3 pr-10 text-sm text-gray-900 outline-2 placeholder:text-gray-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:placeholder:text-gray-400"
                 required
               >
-                {user == null && (
-                  <option value="" disabled selected>
+                {user?.role == null && (
+                  <option value="" disabled>
                     {' '}
                     Välj en roll{' '}
                   </option>
@@ -231,7 +231,7 @@ export default function Form({ user }: { user: UserForm | null }) {
                 id="food_pref"
                 name="food_pref"
                 type="text"
-                defaultValue={user ? user.food_pref : ''}
+                defaultValue={user?.food_pref ?? ''}
                 placeholder="Ange speckost..."
                 className="peer block w-full rounded-md border border-gray-200 bg-white py-2 pl-10 text-sm text-gray-900 outline-2 placeholder:text-gray-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:placeholder:text-gray-400"
                 required

@@ -7,7 +7,9 @@ import ts from 'typescript';
 import * as zod from 'zod';
 
 import * as drizzle from 'drizzle-orm';
-import { drizzleExecutor } from './drizzle-database.ts';
+import * as pgCore from 'drizzle-orm/pg-core';
+import * as schema from '../app/lib/db-schema.ts';
+import { drizzleReads } from './drizzle-database.ts';
 
 const profileActions = ts.transpileModule(readFileSync('app/lib/actions.ts', 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
@@ -154,11 +156,13 @@ function profileSave({ failUpload = false } = {}) {
   const revalidated: string[] = [];
   const exports = {} as typeof import('../app/lib/actions');
   const modules: Record<string, unknown> = {
-    './db': drizzleExecutor(async (query, values) => {
+    './db': drizzleReads(async (query, values) => {
       writes.push({ query, values });
-      return { rowCount: 1 };
+      return { rows: [{ id: 'fixture-user' }] };
     }),
     'drizzle-orm': drizzle,
+    'drizzle-orm/pg-core': pgCore,
+    './db-schema': schema,
     zod,
     'next/cache': { revalidatePath: (path: string) => revalidated.push(path) },
     'next/navigation': {},
@@ -222,6 +226,10 @@ test('replacing a profile photo writes a fresh URL on each save and leaves the o
   assert.equal(uploads.length, 2);
   assert.match(uploads[0], /^users\/nice-fixture-user-.*\.png$/);
   assert.notEqual(uploads[0], uploads[1]);
+  for (const { query } of writes) {
+    assert.match(query, /"image_nice_url" = /);
+    assert.doesNotMatch(query, /"image_chaotic_url" = |"password" = /);
+  }
   for (const upload of uploads) {
     assert.ok(
       writes.some(({ values }) =>

@@ -26,7 +26,7 @@ export function formatCalendarDate(
 
 export const event_types = [0, 1, 2, 3, 4];
 
-export const eventTypeToString = (type: number) => {
+export const eventTypeToString = (type: number | null) => {
   switch (type) {
     case 0:
       return 'Inte arbetspass';
@@ -43,7 +43,7 @@ export const eventTypeToString = (type: number) => {
   }
 };
 
-export const eventTypeIsPaid = (type: number): boolean => {
+export const eventTypeIsPaid = (type: number | null): boolean => {
   switch (type) {
     case 0:
       return false;

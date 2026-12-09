@@ -1,7 +1,8 @@
 'use server';
 
-import { sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { getDb, runQuery } from './db';
+import { streck } from './db-schema';
 import { getSessionIdentity } from '@/auth';
 
 export async function strecka(requestedAmount: number, purchaseId: string) {
@@ -65,11 +66,14 @@ export async function strecka(requestedAmount: number, purchaseId: string) {
 
   // A concurrent retry may have waited for the original transaction. A new statement sees
   // that commit even when the previous statement's snapshot could not see the receipt yet.
-  const previous = await runQuery(() =>
-    getDb().execute<{ id: string }>(sql`
-    SELECT id FROM streck WHERE id = ${purchaseId} AND user_id = ${userId} AND num_streck = ${count}
-  `),
+  const [previous] = await runQuery(() =>
+    getDb()
+      .select({ id: streck.id })
+      .from(streck)
+      .where(
+        and(eq(streck.id, purchaseId), eq(streck.user_id, userId), eq(streck.num_streck, count)),
+      ),
   );
-  if (previous.rows[0]) return previous.rows[0];
+  if (previous) return previous;
   throw new Error('The purchase was not recorded');
 }

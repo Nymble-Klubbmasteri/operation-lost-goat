@@ -26,7 +26,7 @@ export default function Form({
               id="start_time"
               name="start_time"
               type="time"
-              defaultValue={time_report ? time_report.start_time : ''}
+              defaultValue={time_report?.start_time ?? ''}
               className="rounded-md border border-gray-200 bg-white py-2 pl-10 pr-2 text-sm text-gray-900 outline-2 placeholder:text-gray-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:placeholder:text-gray-400"
               aria-describedby="work-time-error"
               required
@@ -39,7 +39,7 @@ export default function Form({
               id="end_time"
               name="end_time"
               type="time"
-              defaultValue={time_report ? time_report.end_time : ''}
+              defaultValue={time_report?.end_time ?? ''}
               className="w-35 rounded-md border border-gray-200 bg-white py-2 pl-10 pr-2 text-sm text-gray-900 outline-2 placeholder:text-gray-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:placeholder:text-gray-400"
               aria-describedby="work-time-error"
               required

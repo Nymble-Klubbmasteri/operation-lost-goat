@@ -1,14 +1,17 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
-import { drizzleExecutor } from './drizzle-database.ts';
+import { drizzleReads } from './drizzle-database.ts';
 import { loadStreckAction } from './streck-action.ts';
 
 const session = { user: { id: randomUUID() } };
 
 test('unauthenticated or invalid purchases do not hit the database', async () => {
   let calls = 0;
-  const database = drizzleExecutor(async () => calls++);
+  const database = drizzleReads(async () => {
+    calls++;
+    return { rows: [] };
+  });
   await assert.rejects(loadStreckAction(async () => null, database)(1, randomUUID()), /sign in/);
   // The action can receive untyped input from a stale or malformed form submission.
   const buy = loadStreckAction(async () => session, database) as (
@@ -27,7 +30,7 @@ test('a normal purchase returns a receipt after one database query', async () =>
   const calls: unknown[][] = [];
   const buy = loadStreckAction(
     async () => session,
-    drizzleExecutor(async (_query, values) => {
+    drizzleReads(async (_query, values) => {
       calls.push(values);
       return { rows: [{ id: purchaseId }] };
     }),

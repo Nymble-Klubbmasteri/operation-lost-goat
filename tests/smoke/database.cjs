@@ -21,6 +21,13 @@ const member = {
 };
 let timeReport;
 
+function project(query, row) {
+  const match = /^SELECT (.+?) FROM /i.exec(query);
+  assert.ok(match);
+  const fields = match[1].split(',').map((field) => field.trim().split('.').at(-1));
+  return Object.fromEntries(fields.map((field) => [field, row[field] ?? null]));
+}
+
 function queryRows(query, params) {
   if (/^SELECT id, name, email, password FROM users WHERE users.email/i.test(query)) {
     const { id, name, email, password } = member;
@@ -40,9 +47,9 @@ function queryRows(query, params) {
       ? [{ id: '258ca011-a297-4679-9889-11465f78ee02' }]
       : [];
   }
-  if (/^SELECT events.id,.*FROM events WHERE events.id/i.test(query)) {
+  if (/^SELECT id, name, start_work_time,.*FROM events WHERE \(?events.id/i.test(query)) {
     const event = JSON.parse(readFileSync(process.env.SMOKE_EVENT_PATH, 'utf8'));
-    return event?.id === params[0] ? [event] : [];
+    return event?.id === params[0] ? [project(query, event)] : [];
   }
   if (/^WITH paid_events AS/i.test(query)) {
     assert.deepEqual(params, ['2026-01-01', '2026-01-02']);
@@ -70,7 +77,10 @@ function queryRows(query, params) {
     timeReport = { event_id, user_id, start_time, end_time };
     return [];
   }
-  if (/FROM users\s+WHERE users.id/i.test(query)) return params[0] === member.id ? [member] : [];
+  if (/FROM users\s+WHERE users.id/i.test(query)) {
+    const { isAdmin } = JSON.parse(readFileSync(process.env.SMOKE_PERMISSIONS_PATH, 'utf8'));
+    return params[0] === member.id ? [project(query, { ...member, is_admin: isAdmin })] : [];
+  }
   if (/^SELECT id, name FROM users\s*$/i.test(query)) {
     return [{ id: member.id, name: member.name }];
   }
@@ -100,10 +110,11 @@ function queryRows(query, params) {
     ];
   }
   if (/FROM\s+events|JOIN\s+streck/i.test(query)) return [];
-  if (/UPDATE users SET name/i.test(query)) {
+  if (/^UPDATE users SET name/i.test(query)) {
     assert.equal(params.at(-1), member.id);
     member.name = params[0];
-    if (params[6]) member.password = params[6];
+    const password = /\bpassword = \$(\d+)/i.exec(query);
+    if (password) member.password = params[Number(password[1]) - 1];
     return [{ id: member.id }];
   }
   throw new Error(`Unexpected SQL in smoke test: ${query}`);
@@ -167,14 +178,13 @@ function streckaAccountResponse({ params }) {
   });
 }
 
-function scheduleResponse({ params }) {
-  const [userId, view] = params;
+function scheduleResponse([userId, since]) {
   assert.equal(userId, member.id);
-  assert.ok(['upcoming', 'all'].includes(view));
+  if (since !== undefined) assert.match(since, /^\d{4}-\d{2}-\d{2}$/);
   const rows = [
     ['00000000-0000-4000-8000-000000000011', 'Fixture Upcoming Shift', '2099-12-01', '4', '18:00'],
   ];
-  if (view === 'all') {
+  if (since === undefined) {
     rows.push([
       '00000000-0000-4000-8000-000000000012',
       'Fixture Past Shift',
@@ -212,9 +222,10 @@ globalThis.fetch = async (input, init) => {
   assert.equal(connection.href, new URL(process.env.POSTGRES_URL).href);
   if (/WITH counts_by_user AS/i.test(init.body)) return leaderboardResponse();
   if (/AS visible_settings/i.test(init.body)) return streckaAccountResponse(JSON.parse(init.body));
-  if (/= ANY\(workers\)/i.test(init.body)) return scheduleResponse(JSON.parse(init.body));
   const { query, params } = JSON.parse(init.body);
-  const rows = queryRows(query.replaceAll('"', '').replace(/\s+/g, ' ').trim(), params);
+  const normalized = query.replaceAll('"', '').replace(/\s+/g, ' ').trim();
+  if (/= ANY\(events.workers\)/i.test(normalized)) return scheduleResponse(params);
+  const rows = queryRows(normalized, params);
   const columns = Object.keys(rows[0] ?? {});
   const fieldType = (value) => {
     if (typeof value === 'boolean') return 16;

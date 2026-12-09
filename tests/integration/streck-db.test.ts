@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
-import { drizzleExecutor } from '../drizzle-database.ts';
+import { drizzleReads } from '../drizzle-database.ts';
 import { loadStreckAction } from '../streck-action.ts';
 
 import { postgresFixture, sqlLiteral } from './postgres.ts';
@@ -16,7 +16,7 @@ const { psql, query } = postgresFixture(`
 
 const buy = loadStreckAction(
   async () => ({ user: { id: userId } }),
-  drizzleExecutor(async (statement, values: Parameters<typeof query>[1]) => {
+  drizzleReads(async (statement, values: Parameters<typeof query>[1]) => {
     const id = await query(statement, values);
     return { rows: id ? [{ id }] : [] };
   }),

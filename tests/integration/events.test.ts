@@ -7,11 +7,13 @@ import vm from 'node:vm';
 import ts from 'typescript';
 
 import * as drizzle from 'drizzle-orm';
+import * as pgCore from 'drizzle-orm/pg-core';
+import * as schema from '../../app/lib/db-schema.ts';
 import * as utils from '../../app/lib/utils.ts';
 import * as calendarDate from '../../app/lib/calendar-date.ts';
 import * as effect from 'effect';
 import { z } from 'zod';
-import { drizzleExecutor } from '../drizzle-database.ts';
+import { drizzleExecutor, drizzleReads } from '../drizzle-database.ts';
 import { postgresFixture } from './postgres.ts';
 
 const adminId = randomUUID();
@@ -19,7 +21,7 @@ const memberId = randomUUID();
 const revalidated: string[] = [];
 const reportedErrors: unknown[] = [];
 const reporting = { reportUnexpectedError: (error: unknown) => reportedErrors.push(error) };
-let session: { user: { id: string; isAdmin: boolean } } | null;
+let session: { user: { id: string; isAdmin: boolean; role?: string } } | null;
 let writes = 0;
 
 function load<Exports>(path: string, imports: Record<string, unknown> = {}) {
@@ -48,8 +50,12 @@ const navigation = {
 };
 const auth = { auth: async () => session };
 const visibility = load('app/lib/event-visibility.ts');
-const database = drizzleExecutor(async (statement, values: Parameters<typeof query>[1]) => {
+const database = drizzleReads(async (statement, values: Parameters<typeof query>[1]) => {
   writes += 1;
+  if (/^select\b/i.test(statement)) {
+    const rows = await query(`SELECT row_to_json(row) FROM (${statement}) AS row`, values);
+    return { rows: rows ? rows.split('\n').map((line) => JSON.parse(line)) : [] };
+  }
   const id = await query(statement, values);
   return { rows: id ? [{ id }] : [] };
 });
@@ -58,6 +64,8 @@ const editor = load('app/lib/event-editor.ts', {
   effect,
   './db': database,
   'drizzle-orm': drizzle,
+  'drizzle-orm/pg-core': pgCore,
+  './db-schema': schema,
   'next/cache': cache,
   'next/navigation': navigation,
   '@/auth': auth,
@@ -66,11 +74,12 @@ const editor = load('app/lib/event-editor.ts', {
   './utils': load('app/lib/utils.ts'),
 });
 
-const { createEvent, updateEvent } = load<typeof import('../../app/lib/actions')>(
-  'app/lib/actions.ts',
-  {
+const { createEvent, updateEvent, AddUserToEvent, RemoveUserFromEvent, AdminRemoveUserFromEvent } =
+  load<typeof import('../../app/lib/actions')>('app/lib/actions.ts', {
     './db': database,
     'drizzle-orm': drizzle,
+    'drizzle-orm/pg-core': pgCore,
+    './db-schema': schema,
     'next/cache': cache,
     'next/navigation': navigation,
     '@/auth': auth,
@@ -87,8 +96,7 @@ const { createEvent, updateEvent } = load<typeof import('../../app/lib/actions')
     './event-editor': editor,
     './accounting-actions': {},
     './report-unexpected-error': reporting,
-  },
-);
+  });
 
 function eventForm(overrides: Record<string, string> = {}) {
   const form = new FormData();
@@ -276,4 +284,24 @@ test('PostgreSQL filters member event pages before counting and paginating', asy
   assert.equal(empty.currentPage, 1);
   assert.equal(empty.events.length, 0);
   assert.equal(reads, 3);
+});
+
+test('roster signup and reserve promotion keep the existing behavior', async () => {
+  const eventId = await psql(
+    "INSERT INTO events (name, type, sought_workers, payment) VALUES ('Roster', 4, 1, 0) RETURNING id;",
+  );
+  session = { user: { id: memberId, isAdmin: false, role: 'Qnekt' } };
+  await AddUserToEvent(eventId, memberId);
+  session = { user: { id: adminId, isAdmin: true, role: 'Marskalk' } };
+  await AddUserToEvent(eventId, adminId);
+  const roster = () => psql(`SELECT workers, reserves FROM events WHERE id = '${eventId}'`);
+  assert.equal(await roster(), `{${memberId}}|{${adminId}}`);
+
+  session = { user: { id: memberId, isAdmin: false, role: 'Qnekt' } };
+  await RemoveUserFromEvent(eventId, memberId);
+  assert.equal(await roster(), `{${adminId}}|{}`);
+
+  session = { user: { id: adminId, isAdmin: true, role: 'Marskalk' } };
+  assert.equal((await AdminRemoveUserFromEvent(eventId, adminId)).success, true);
+  assert.equal(await roster(), '{}|{}');
 });

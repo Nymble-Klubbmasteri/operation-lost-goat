@@ -1,8 +1,9 @@
 'use server';
 
-import { sql } from 'drizzle-orm';
+import { and, eq, exists, sql } from 'drizzle-orm';
 import { auth } from '@/auth';
 import { getDb, runQuery } from './db';
+import { logs, users } from './db-schema';
 import { Data, Effect, Result, Schema } from 'effect';
 import { revalidatePath } from 'next/cache';
 import { reportUnexpectedError } from './report-unexpected-error';
@@ -85,16 +86,28 @@ const changeBalance = Effect.fn('changeBalance')(function* (
       `),
       );
       if (updated.rows[0]) return updated.rows[0];
-      const previous = await runQuery(() =>
-        getDb().execute(sql`
-        SELECT id FROM logs WHERE id = ${operationId} AND user_id = ${userId}
-          AND admin_id = ${actor} AND type = ${type} AND value = ${String(delta)}
-          AND EXISTS (
-            SELECT 1 FROM users a WHERE a.id = ${actor} AND a.is_admin
-          )
-      `),
-      );
-      return previous.rows[0];
+      const [previous] = await runQuery(() => {
+        const db = getDb();
+        return db
+          .select({ id: logs.id })
+          .from(logs)
+          .where(
+            and(
+              eq(logs.id, operationId),
+              eq(logs.user_id, userId),
+              eq(logs.admin_id, actor),
+              eq(logs.type, type),
+              eq(logs.value, String(delta)),
+              exists(
+                db
+                  .select({ id: users.id })
+                  .from(users)
+                  .where(and(eq(users.id, actor), users.is_admin)),
+              ),
+            ),
+          );
+      });
+      return previous;
     },
     catch: (cause) => new AccountingWriteFailed({ cause }),
   });
@@ -137,16 +150,26 @@ const writeRefund = Effect.fn('writeStreckRefund')(function* (purchaseId: string
       `),
       );
       if (refunded.rows[0]) return refunded.rows[0];
-      const previous = await runQuery(() =>
-        getDb().execute(sql`
-        SELECT id FROM logs WHERE id = ${purchaseId} AND user_id = ${userId}
-          AND type = 'streck_refund'
-          AND EXISTS (
-            SELECT 1 FROM users a WHERE a.id = ${actor} AND a.is_admin
-          )
-      `),
-      );
-      return previous.rows[0];
+      const [previous] = await runQuery(() => {
+        const db = getDb();
+        return db
+          .select({ id: logs.id })
+          .from(logs)
+          .where(
+            and(
+              eq(logs.id, purchaseId),
+              eq(logs.user_id, userId),
+              eq(logs.type, 'streck_refund'),
+              exists(
+                db
+                  .select({ id: users.id })
+                  .from(users)
+                  .where(and(eq(users.id, actor), users.is_admin)),
+              ),
+            ),
+          );
+      });
+      return previous;
     },
     catch: (cause) => new AccountingWriteFailed({ cause }),
   });

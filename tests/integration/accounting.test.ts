@@ -5,6 +5,8 @@ import { test } from 'node:test';
 import vm from 'node:vm';
 import type * as neon from '@neondatabase/serverless';
 import * as drizzle from 'drizzle-orm';
+import * as pgCore from 'drizzle-orm/pg-core';
+import * as schema from '../../app/lib/db-schema.ts';
 import { drizzle as createDrizzle } from 'drizzle-orm/neon-http';
 import ts from 'typescript';
 import * as effect from 'effect';
@@ -30,9 +32,13 @@ const { psql, query } = postgresFixture(`
 `);
 
 // Compile the real adapter's statements, then execute them against the PostgreSQL fixture.
-async function queryReceipt(statement: string, values: (string | number | boolean | null)[]) {
+async function queryReceipt(
+  statement: string,
+  values: Parameters<typeof query>[1],
+  { arrayMode }: { arrayMode: boolean },
+) {
   const id = await query(statement, values);
-  return { rows: id ? [{ id }] : [], rowCount: id ? 1 : 0, fields: [] };
+  return { rows: id ? [arrayMode ? [id] : { id }] : [], rowCount: id ? 1 : 0, fields: [] };
 }
 
 const receiptClient = { query: queryReceipt } as unknown as neon.NeonQueryFunction<false, false>;
@@ -65,12 +71,10 @@ function loadActions<T>(path: string, actor: string | null) {
   let queries = 0;
   const countedDatabase = {
     ...database,
-    getDb: () => ({
-      execute(statement: drizzle.SQL) {
-        queries++;
-        return database.getDb().execute(statement);
-      },
-    }),
+    runQuery<Result>(query: () => PromiseLike<Result>) {
+      queries++;
+      return database.runQuery(query);
+    },
   };
   vm.runInNewContext(
     ts.transpileModule(readFileSync(path, 'utf8'), {
@@ -88,6 +92,8 @@ function loadActions<T>(path: string, actor: string | null) {
           };
         if (name === './db') return countedDatabase;
         if (name === 'drizzle-orm') return drizzle;
+        if (name === 'drizzle-orm/pg-core') return pgCore;
+        if (name === './db-schema') return schema;
         if (name === 'next/cache') return { revalidatePath: (path: string) => paths.push(path) };
         if (name === 'next/navigation') {
           return {
@@ -305,13 +311,21 @@ test('a saved user profile cannot apply the old balance from a stale browser tab
     'app/lib/actions.ts',
     admin,
   );
+  await psql(`UPDATE users SET is_admin = false WHERE id = '${admin}';`);
+  try {
+    assert.match((await updateUser(id, {}, form)).message ?? '', /behörighet/);
+    assert.equal(await psql(`SELECT name IS NULL FROM users WHERE id = '${id}'`), 't');
+  } finally {
+    await psql(`UPDATE users SET is_admin = true WHERE id = '${admin}';`);
+  }
+  assert.equal(reads(), 1);
   await assert.rejects(updateUser(id, {}, form), /redirect:\/dashboard\/admin\/users/);
   assert.equal(
     await psql(`SELECT name, balance FROM users WHERE id = '${id}'`),
     'Updated member|80',
   );
   assert.equal(await auditFor(id), '');
-  assert.equal(reads(), 1);
+  assert.equal(reads(), 2);
 });
 
 test('the legacy balance and removal exports use the authorized atomic writes', async () => {

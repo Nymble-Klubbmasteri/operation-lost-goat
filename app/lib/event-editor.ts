@@ -1,5 +1,6 @@
-import { sql } from 'drizzle-orm';
+import { and, eq, exists, sql } from 'drizzle-orm';
 import { getDb, runQuery } from './db';
+import { events, users } from './db-schema';
 import { Data, Effect, Result, Schema, SchemaIssue } from 'effect';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
@@ -59,11 +60,11 @@ function isEventField(field: unknown): field is keyof EventInput {
   return typeof field === 'string' && Object.hasOwn(EventInput.fields, field);
 }
 
-function writeEvent(event: EventInput, userId: string, id?: string) {
+async function writeEvent(event: EventInput, userId: string, id?: string) {
   const payment = eventTypeIsPaid(event.type) ? event.payment : 0;
   // Check the saved admin permission in the write itself, even for an older session.
   if (id === undefined) {
-    return runQuery(() =>
+    const { rows } = await runQuery(() =>
       getDb().execute<{ id: string }>(sql`
       INSERT INTO events (name, date, start_work_time, end_work_time, start_event_time, end_event_time, locations, responsible, type, sought_workers, payment, notes)
       SELECT ${event.name}, ${event.date}::date, ${event.start_work_time}, ${event.end_work_time},
@@ -75,22 +76,27 @@ function writeEvent(event: EventInput, userId: string, id?: string) {
       RETURNING id
     `),
     );
+    return rows;
   }
 
-  return runQuery(() =>
-    getDb().execute<{ id: string }>(sql`
-    UPDATE events SET
-      name = ${event.name}, date = ${event.date}, start_work_time = ${event.start_work_time},
-      end_work_time = ${event.end_work_time}, start_event_time = ${event.start_event_time},
-      end_event_time = ${event.end_event_time}, locations = ${event.locations},
-      responsible = ${event.responsible}, type = ${event.type}, sought_workers = ${event.sought_workers},
-      payment = ${payment}, notes = ${event.notes}
-    WHERE id = ${id} AND EXISTS (
-      SELECT 1 FROM users WHERE id = ${userId} AND is_admin
-    )
-    RETURNING id
-  `),
-  );
+  return runQuery(() => {
+    const db = getDb();
+    return db
+      .update(events)
+      .set({ ...event, payment })
+      .where(
+        and(
+          eq(events.id, id),
+          exists(
+            db
+              .select({ id: users.id })
+              .from(users)
+              .where(and(eq(users.id, userId), users.is_admin)),
+          ),
+        ),
+      )
+      .returning({ id: events.id });
+  });
 }
 
 const persistEvent = Effect.fn('persistEvent')(function* (
@@ -106,7 +112,7 @@ const persistEvent = Effect.fn('persistEvent')(function* (
     try: () => writeEvent(input, userId, id),
     catch: (cause) => new EventWriteFailed({ cause }),
   });
-  if (!result.rows[0]) return yield* new EventWriteRejected();
+  if (!result[0]) return yield* new EventWriteRejected();
 });
 
 export async function saveEvent(formData: FormData, id?: string): Promise<EventEditorState> {

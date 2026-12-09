@@ -4,7 +4,8 @@ import { test } from 'node:test';
 import vm from 'node:vm';
 import * as effect from 'effect';
 import * as drizzle from 'drizzle-orm';
-import { drizzleExecutor } from './drizzle-database.ts';
+import * as schema from '../app/lib/db-schema.ts';
+import { drizzleReads } from './drizzle-database.ts';
 import * as jsxRuntime from 'react/jsx-runtime';
 import ts from 'typescript';
 
@@ -30,12 +31,13 @@ function load<Exports>(source: string, dependencies: Record<string, unknown>) {
   return exports;
 }
 
-function readRoster(run: (statement: string, values: string[]) => Promise<{ rows: unknown[] }>) {
+function readRoster(run: (statement: string, values: string[][]) => Promise<{ rows: unknown[] }>) {
   const { loadEventRoster } = load<typeof import('../app/lib/event-roster')>(
     readFileSync('app/lib/event-roster.ts', 'utf8'),
     {
       effect,
-      './db': drizzleExecutor(run),
+      './db': drizzleReads(run),
+      './db-schema': schema,
       'drizzle-orm': drizzle,
       'next/cache': { unstable_noStore() {} },
     },
@@ -45,9 +47,9 @@ function readRoster(run: (statement: string, values: string[]) => Promise<{ rows
 }
 
 test('both event rosters share one bound query and keep their order and duplicates', async () => {
-  const calls: string[][] = [];
+  const calls: string[][][] = [];
   const lookup = readRoster(async (_statement, values) => {
-    calls.push(values);
+    calls.push(values.map((ids) => Array.from(ids)));
     return {
       rows: [
         { id: 'b', name: 'Bea', nickname: 'B', email: 'private' },
@@ -58,7 +60,7 @@ test('both event rosters share one bound query and keep their order and duplicat
   const alex = { name: 'Alex', nickname: null };
   const bea = { name: 'Bea', nickname: 'B' };
   const result = await lookup(['a', 'missing', 'b', 'a'], ['b', 'a']);
-  assert.deepEqual(calls, [['a,missing,b']]);
+  assert.deepEqual(calls, [[['a', 'missing', 'b']]]);
   assert.deepEqual(JSON.parse(JSON.stringify(result)), {
     workers: [alex, bea, alex],
     reserves: [bea, alex],

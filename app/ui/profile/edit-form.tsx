@@ -79,7 +79,7 @@ export default function EditProfileForm({ user }: { user: UserForm }) {
                   id="nickname"
                   name="nickname"
                   type="text"
-                  defaultValue={user.nickname}
+                  defaultValue={user.nickname ?? ''}
                   placeholder="Ange smeknamn..."
                   className="peer block w-full rounded-md border border-gray-200 bg-white py-2 pl-10 text-sm text-gray-900 outline-2 placeholder:text-gray-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:placeholder:text-gray-400"
                 />
@@ -142,7 +142,7 @@ export default function EditProfileForm({ user }: { user: UserForm }) {
                   id="likes"
                   name="likes"
                   type="text"
-                  defaultValue={user.likes}
+                  defaultValue={user.likes ?? ''}
                   placeholder="Vad gillar du?"
                   className="peer block w-full rounded-md border border-gray-200 bg-white py-2 pl-10 text-sm text-gray-900 outline-2 placeholder:text-gray-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:placeholder:text-gray-400"
                 />
@@ -162,7 +162,7 @@ export default function EditProfileForm({ user }: { user: UserForm }) {
                   id="dislikes"
                   name="dislikes"
                   type="text"
-                  defaultValue={user.dislikes}
+                  defaultValue={user.dislikes ?? ''}
                   placeholder="Vad ogillar du?"
                   className="peer block w-full rounded-md border border-gray-200 bg-white py-2 pl-10 text-sm text-gray-900 outline-2 placeholder:text-gray-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:placeholder:text-gray-400"
                 />
@@ -182,7 +182,7 @@ export default function EditProfileForm({ user }: { user: UserForm }) {
                   id="food_pref"
                   name="food_pref"
                   type="text"
-                  defaultValue={user.food_pref}
+                  defaultValue={user.food_pref ?? ''}
                   placeholder="Ange matpreferenser... e.g. vegan"
                   className="peer block w-full rounded-md border border-gray-200 bg-white py-2 pl-10 text-sm text-gray-900 outline-2 placeholder:text-gray-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:placeholder:text-gray-400"
                 />
