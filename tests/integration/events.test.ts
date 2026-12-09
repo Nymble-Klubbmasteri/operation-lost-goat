@@ -9,9 +9,9 @@ import ts from 'typescript';
 import * as drizzle from 'drizzle-orm';
 import * as utils from '../../app/lib/utils.ts';
 import * as calendarDate from '../../app/lib/calendar-date.ts';
-import { PgDialect } from 'drizzle-orm/pg-core';
 import * as effect from 'effect';
 import { z } from 'zod';
+import { drizzleExecutor } from '../drizzle-database.ts';
 import { postgresFixture } from './postgres.ts';
 
 const adminId = randomUUID();
@@ -229,27 +229,23 @@ test('PostgreSQL filters member event pages before counting and paginating', asy
       'next/cache': { unstable_noStore() {} },
       './event-visibility': visibility,
       'drizzle-orm': drizzle,
-      './db': {
-        async executeSql(statement: drizzle.SQL) {
-          reads++;
-          const { sql, params } = new PgDialect().sqlToQuery(statement);
-          const rows = await query(
-            `SELECT row_to_json(result) FROM (${sql}) AS result`,
-            params as (string | number | boolean)[],
-          );
-          return {
-            rows: rows.split('\n').map((line) => {
-              const { current_page, total_pages, date, ...event } = JSON.parse(line);
-              return {
-                ...event,
-                current_page: String(current_page),
-                total_pages: String(total_pages),
-                date,
-              };
-            }),
-          };
-        },
-      },
+      './db': drizzleExecutor(async (statement, values: Parameters<typeof query>[1]) => {
+        reads++;
+        const rows = await query(
+          `SELECT row_to_json(result) FROM (${statement}) AS result`,
+          values,
+        );
+        return {
+          rows: rows.split('\n').map((line) => {
+            const { current_page, total_pages, ...event } = JSON.parse(line);
+            return {
+              ...event,
+              current_page: String(current_page),
+              total_pages: String(total_pages),
+            };
+          }),
+        };
+      }),
     },
   );
   const now = new Date('2026-07-14T22:30:00Z');

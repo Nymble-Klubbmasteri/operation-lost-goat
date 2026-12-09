@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { DrizzleQueryError, type SQL } from 'drizzle-orm';
+import { DrizzleQueryError } from 'drizzle-orm';
 import { drizzle, type NeonHttpDatabase } from 'drizzle-orm/neon-http';
 
 let db: NeonHttpDatabase | undefined;
@@ -22,10 +22,4 @@ export async function runQuery<Result>(query: () => PromiseLike<Result>): Promis
     if (error instanceof DrizzleQueryError && error.cause) throw error.cause;
     throw error;
   }
-}
-
-export function executeSql<Row extends Record<string, unknown> = Record<string, unknown>>(
-  query: SQL,
-) {
-  return runQuery(() => getDb().execute<Row>(query));
 }

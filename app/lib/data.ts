@@ -12,7 +12,7 @@ import {
   sql,
 } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
-import { getDb, runQuery, executeSql } from './db';
+import { getDb, runQuery } from './db';
 import { events, items, logs, settings, streck, users } from './db-schema';
 import { stockholmCalendarDate } from './utils';
 import type { User, UserForm, EventForm, TimeReport, PicklistItem } from '@/app/lib/definitions';
@@ -24,7 +24,8 @@ const ITEMS_PER_PAGE = 7;
 export async function fetchUserById(id: string) {
   noStore();
   try {
-    const data = await executeSql<UserForm>(sql`
+    const data = await runQuery(() =>
+      getDb().execute<UserForm>(sql`
       SELECT
         id,
         name,
@@ -42,7 +43,8 @@ export async function fetchUserById(id: string) {
         food_pref
       FROM users
       WHERE users.id = ${id};
-    `);
+    `),
+    );
 
     const user = data.rows.map((user) => ({
       ...user,
@@ -57,7 +59,8 @@ export async function fetchEventById(id: string, viewerId: string | null = null)
   noStore();
 
   try {
-    const data = await executeSql<EventForm>(sql`
+    const data = await runQuery(() =>
+      getDb().execute<EventForm>(sql`
       SELECT
         events.id,
         events.name,
@@ -77,7 +80,8 @@ export async function fetchEventById(id: string, viewerId: string | null = null)
       FROM events
       WHERE events.id = ${id}
         AND (${viewerId}::uuid IS NULL OR EXISTS (SELECT 1 FROM users WHERE id = ${viewerId}));
-    `);
+    `),
+    );
 
     return data.rows[0];
   } catch (error) {
@@ -112,7 +116,9 @@ export async function fetchItems() {
 
 export async function getUser(email: string) {
   try {
-    const user = await executeSql(sql`SELECT * FROM users WHERE email=${email}`);
+    const user = await runQuery(() =>
+      getDb().execute(sql`SELECT * FROM users WHERE email=${email}`),
+    );
     return user.rows[0] as User;
   } catch (error) {
     throw new Error('Failed to fetch user.', { cause: error });
@@ -266,7 +272,8 @@ export async function fetchFilteredEventsAdmin(
 export async function fetchTimeReport(event_id: string, user_id: string) {
   noStore();
   try {
-    const report = await executeSql<TimeReport>(sql`
+    const report = await runQuery(() =>
+      getDb().execute<TimeReport>(sql`
       SELECT
         event_id,
         user_id,
@@ -275,7 +282,8 @@ export async function fetchTimeReport(event_id: string, user_id: string) {
       FROM time_reports
       WHERE
         (event_id = ${event_id}) AND (user_id = ${user_id});
-    `);
+    `),
+    );
 
     return report.rows.length != 0 ? report.rows[0] : null;
   } catch (error) {
@@ -409,12 +417,14 @@ export const getSkoldCode = () => getSetting('skold_kod');
 export async function fetchBank() {
   noStore();
   try {
-    const result = await executeSql(sql`
+    const result = await runQuery(() =>
+      getDb().execute(sql`
       SELECT
         COALESCE(SUM(u.balance), 0) as bank_amount
       FROM
         users u
-    `);
+    `),
+    );
 
     return result.rows[0];
   } catch (error) {
@@ -425,7 +435,8 @@ export async function fetchBank() {
 export async function fetchPicklist(event_id: string) {
   noStore();
   try {
-    const picklist = await executeSql<PicklistItem>(sql`
+    const picklist = await runQuery(() =>
+      getDb().execute<PicklistItem>(sql`
       SELECT
         picklist_items.item_id,
         items.name,
@@ -435,7 +446,8 @@ export async function fetchPicklist(event_id: string) {
         ON picklist_items.item_id = items.id
       WHERE
         picklist_items.event_id = ${event_id};
-    `);
+    `),
+    );
 
     return picklist.rows === undefined ? [] : picklist.rows;
   } catch (error) {

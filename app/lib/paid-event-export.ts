@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { CalendarDate } from './calendar-date';
-import { executeSql } from './db';
+import { getDb, runQuery } from './db';
 import { Data, Effect, Schema } from 'effect';
 import { unstable_noStore as noStore } from 'next/cache';
 
@@ -31,7 +31,8 @@ export const loadPaidEventExport = Effect.fn('loadPaidEventExport')(function* (
   const readError = (cause: unknown) => new PaidEventsReadError({ cause });
   const result = yield* Effect.tryPromise({
     try: () =>
-      executeSql(sql`
+      runQuery(() =>
+        getDb().execute(sql`
       WITH paid_events AS (
         SELECT id, name, date, type, workers, start_work_time, end_work_time, payment
         FROM events
@@ -67,6 +68,7 @@ export const loadPaidEventExport = Effect.fn('loadPaidEventExport')(function* (
       LEFT JOIN rosters ON rosters.event_id = e.id
       ORDER BY e.date, e.id
     `),
+      ),
     catch: readError,
   });
 

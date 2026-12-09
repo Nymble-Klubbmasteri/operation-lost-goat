@@ -9,9 +9,8 @@ import * as drizzle from 'drizzle-orm';
 import * as pgCore from 'drizzle-orm/pg-core';
 import * as utils from '../app/lib/utils.ts';
 import * as calendarDate from '../app/lib/calendar-date.ts';
-import { PgDialect } from 'drizzle-orm/pg-core';
 import * as schema from '../app/lib/db-schema.ts';
-import { drizzleReads } from './drizzle-database.ts';
+import { drizzleExecutor, drizzleReads } from './drizzle-database.ts';
 
 function load<Exports>(path: string, dependencies: Record<string, unknown> = {}) {
   const exports = {} as Exports;
@@ -45,12 +44,7 @@ function eventReader(query: Query) {
     'drizzle-orm': drizzle,
     'drizzle-orm/pg-core': pgCore,
     './utils': utils,
-    './db': {
-      executeSql(statement: drizzle.SQL) {
-        const { sql, params } = new PgDialect().sqlToQuery(statement);
-        return query(sql, params as QueryValue[]);
-      },
-    },
+    './db': drizzleExecutor(query),
     'next/cache': { unstable_noStore() {} },
     './event-visibility': visibility,
     './calendar-date': calendarDate,

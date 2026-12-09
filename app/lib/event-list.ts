@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { CalendarDate } from './calendar-date';
 import { stockholmCalendarDate } from './utils';
-import { executeSql } from './db';
+import { getDb, runQuery } from './db';
 import { Data, Effect, Schema } from 'effect';
 import { unstable_noStore as noStore } from 'next/cache';
 import { canViewRestrictedEvents } from './event-visibility';
@@ -67,7 +67,8 @@ export const loadVisibleEvents = Effect.fn('loadVisibleEvents')(function* (
   const readError = (cause: unknown) => new EventListReadError({ cause });
   const result = yield* Effect.tryPromise({
     try: () =>
-      executeSql(sql`
+      runQuery(() =>
+        getDb().execute(sql`
       WITH matching AS NOT MATERIALIZED (
         SELECT id, name, date, type FROM events
         WHERE name ILIKE ${pattern} AND date >= ${today}::date
@@ -86,6 +87,7 @@ export const loadVisibleEvents = Effect.fn('loadVisibleEvents')(function* (
       FROM bounds LEFT JOIN page_events ON TRUE
       ORDER BY page_events.${column} ${direction}, page_events.id ASC
     `),
+      ),
     catch: readError,
   });
 
