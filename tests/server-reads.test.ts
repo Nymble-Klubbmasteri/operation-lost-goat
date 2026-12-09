@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import vm from 'node:vm';
 import * as effect from 'effect';
+import * as drizzle from 'drizzle-orm';
+import { drizzleExecutor } from './drizzle-database.ts';
 import * as jsxRuntime from 'react/jsx-runtime';
 import ts from 'typescript';
 
@@ -28,12 +30,15 @@ function load<Exports>(source: string, dependencies: Record<string, unknown>) {
   return exports;
 }
 
-function readRoster(
-  sql: (parts: TemplateStringsArray, ...values: string[]) => Promise<{ rows: unknown[] }>,
-) {
+function readRoster(run: (statement: string, values: string[]) => Promise<{ rows: unknown[] }>) {
   const { loadEventRoster } = load<typeof import('../app/lib/event-roster')>(
     readFileSync('app/lib/event-roster.ts', 'utf8'),
-    { effect, './db': { sql }, 'next/cache': { unstable_noStore() {} } },
+    {
+      effect,
+      './db': drizzleExecutor(run),
+      'drizzle-orm': drizzle,
+      'next/cache': { unstable_noStore() {} },
+    },
   );
   return (workers: readonly string[], reserves: readonly string[]) =>
     effect.Effect.runPromise(loadEventRoster(workers, reserves));
@@ -41,7 +46,7 @@ function readRoster(
 
 test('both event rosters share one bound query and keep their order and duplicates', async () => {
   const calls: string[][] = [];
-  const lookup = readRoster(async (_parts, ...values) => {
+  const lookup = readRoster(async (_statement, values) => {
     calls.push(values);
     return {
       rows: [
@@ -158,9 +163,11 @@ test('the event starts its combined roster and picklist reads together', async (
       ),
       './buttons': { Remove: 'button', ReportOnEventText: 'button', SignUp: 'button' },
       '@/app/lib/utils': {
-        eventWorkStartDateTime: () => new Date('2100-01-01'),
-        formatDateToLocal: () => '1 januari',
+        formatCalendarDate: () => '1 januari',
         eventTypeToString: () => 'Event',
+      },
+      '@/app/lib/event-time': {
+        eventWorkStartDateTime: () => new Date('2100-01-01'),
         eventIsReportable: () => false,
       },
       '@/app/ui/breadcrumbs': { default: 'nav' },

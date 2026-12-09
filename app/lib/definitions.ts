@@ -1,3 +1,5 @@
+import type { CalendarDate } from './calendar-date';
+
 // This file contains type definitions for your data.
 // It describes the shape of the data, and what data type each property should accept.
 // For simplicity of teaching, we're manually defining these types.
@@ -18,7 +20,7 @@ export type User = {
 
 export type DisplayEvent = {
   name: string;
-  date: string;
+  date: CalendarDate | null;
 };
 
 export type Event = {
@@ -32,7 +34,7 @@ export type Event = {
   responsible: string;
   type: number;
   sought_workers: number;
-  date: Date;
+  date: CalendarDate | null;
   notes: string;
   workers: string[];
   reserves: string[];
@@ -43,7 +45,7 @@ export type Streck = {
   user_id: string;
   amount: number;
   num_streck: number;
-  date: Date;
+  date: CalendarDate | null;
 };
 
 export type UsersTable = {
@@ -66,7 +68,7 @@ export type FormattedUsersTable = {
 export type EventsTable = {
   id: string;
   name: string;
-  date: string;
+  date: CalendarDate | null;
   type: number;
 };
 
@@ -109,7 +111,7 @@ export type EventForm = {
   responsible: string;
   type: number;
   sought_workers: number;
-  date: string;
+  date: CalendarDate | null;
   notes: string;
   workers: string[];
   reserves: string[];

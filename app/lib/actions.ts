@@ -12,7 +12,7 @@ import { getGCSClient } from './gcs';
 import sharp from 'sharp';
 import { canViewEvent } from './event-visibility';
 import { fetchEventById } from './data';
-import { canReportEvent } from './utils';
+import { canReportEvent } from './event-time';
 import { saveEvent, type EventEditorState } from './event-editor';
 import { refundStreck, updateBalance as adjustBalance } from './accounting-actions';
 import { reportUnexpectedError } from './report-unexpected-error';

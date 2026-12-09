@@ -165,6 +165,7 @@ function profileSave({ failUpload = false } = {}) {
     bcrypt: {},
     './event-visibility': {},
     './data': {},
+    './event-time': {},
     './utils': {},
     './event-editor': {},
     './accounting-actions': {},

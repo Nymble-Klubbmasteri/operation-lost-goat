@@ -53,7 +53,7 @@ function setup(fetch: (url: string) => Promise<ExportResponse>) {
     },
     require(name: string) {
       if (name === 'react/jsx-runtime') return jsxRuntime;
-      if (name === '@/app/lib/utils') return { formatDateToLocal: () => '2026-02-01' };
+      if (name === '@/app/lib/utils') return { stockholmCalendarDate: () => '2026-02-01' };
       if (name === 'react') {
         return {
           useState(initial: unknown) {

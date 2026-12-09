@@ -17,12 +17,7 @@ import { Button } from '@/app/ui/button';
 import { createEvent, updateEvent } from '@/app/lib/actions';
 import { startTransition, useActionState, useState, type FormEvent } from 'react';
 import { AdminRemoveUserFromEvent } from '@/app/lib/actions';
-import {
-  formatDateToLocal,
-  eventTypeToString,
-  eventTypeIsPaid,
-  event_types,
-} from '@/app/lib/utils';
+import { eventTypeToString, eventTypeIsPaid, event_types } from '@/app/lib/utils';
 
 function FieldError({ id, message }: { id: string; message?: string }) {
   if (!message) return null;
@@ -361,7 +356,7 @@ export default function Form({ event, users }: { event: EventForm | null; users:
                 aria-invalid={Boolean(state.errors?.date)}
                 aria-describedby="date-error"
                 type="date"
-                defaultValue={event?.date ? formatDateToLocal(event.date) : ''}
+                defaultValue={event?.date ?? ''}
                 className="peer block w-full rounded-md border border-gray-200 bg-white py-2 pl-10 text-sm text-gray-900 outline-2 placeholder:text-gray-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:placeholder:text-gray-400"
                 required
               />

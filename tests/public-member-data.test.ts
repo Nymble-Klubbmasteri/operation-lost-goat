@@ -5,6 +5,8 @@ import vm from 'node:vm';
 import ts from 'typescript';
 
 import * as drizzle from 'drizzle-orm';
+import * as pgCore from 'drizzle-orm/pg-core';
+import * as utils from '../app/lib/utils.ts';
 import * as schema from '../app/lib/db-schema.ts';
 import { drizzleReads } from './drizzle-database.ts';
 
@@ -38,6 +40,8 @@ async function members(rows: Record<string, unknown>[], role = 'Marskalk') {
   const dependencies: Record<string, unknown> = {
     'next/cache': { unstable_noStore() {} },
     'drizzle-orm': drizzle,
+    'drizzle-orm/pg-core': pgCore,
+    './utils': utils,
     './db': db,
     './db-schema': schema,
     './report-unexpected-error': { reportUnexpectedError: assert.fail },

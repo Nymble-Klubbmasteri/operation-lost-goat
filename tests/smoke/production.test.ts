@@ -14,6 +14,7 @@ const next = createRequire(import.meta.url).resolve('next/dist/bin/next');
 const env = {
   PATH: process.env.PATH,
   NODE_ENV: 'production' as const,
+  TZ: 'UTC',
   NODE_OPTIONS: `--require="${join(directory, 'database.cjs')}"`,
   NEXT_FONT_GOOGLE_MOCKED_RESPONSES: join(directory, 'fonts.cjs'),
   NEXT_TELEMETRY_DISABLED: '1',
@@ -182,7 +183,18 @@ test(
     assert.match(grantedDashboard, /Kod till Flipper/);
     const exported = await request(exportRoute);
     assert.equal(exported.status, 200);
-    assert.deepEqual(await exported.json(), []);
+    assert.deepEqual(await exported.json(), [
+      {
+        id: '00000000-0000-4000-8000-000000000014',
+        name: 'Fixture Paid Event',
+        date: '2026-01-02T00:00:00.000Z',
+        type: 4,
+        workers: [],
+        start_work_time: '10:00',
+        end_work_time: '12:00',
+        payment: 200,
+      },
+    ]);
     const createUserPage = await request('/dashboard/admin/users/create');
     const staleCreateUserForm = actionForm(await createUserPage.text(), 'name="isAdmin"');
     for (const [field, value] of Object.entries({

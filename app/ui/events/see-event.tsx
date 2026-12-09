@@ -11,12 +11,8 @@ import {
 import { fetchPicklist } from '@/app/lib/data';
 import { loadEventRoster } from '@/app/lib/event-roster';
 import { Remove, ReportOnEventText, SignUp } from './buttons';
-import {
-  formatDateToLocal,
-  eventTypeToString,
-  eventIsReportable,
-  eventWorkStartDateTime,
-} from '@/app/lib/utils';
+import { formatCalendarDate, eventTypeToString } from '@/app/lib/utils';
+import { eventIsReportable, eventWorkStartDateTime } from '@/app/lib/event-time';
 import Breadcrumbs from '@/app/ui/breadcrumbs';
 import Table from '../picklist/table';
 import { reportUnexpectedError } from '@/app/lib/report-unexpected-error';
@@ -54,7 +50,7 @@ export default async function SeeEvent({ event, user_id }: { event: EventForm; u
         {/* Event Date */}
         <div className="mt-4 flex items-center">
           <CalendarIcon className="mr-2 h-5 w-5 text-gray-500 dark:text-gray-400" />
-          <p>{formatDateToLocal(event.date)}</p>
+          <p>{formatCalendarDate(event.date)}</p>
         </div>
 
         {/* Lokaler */}
@@ -139,15 +135,19 @@ export default async function SeeEvent({ event, user_id }: { event: EventForm; u
         {/* Sign Up / Remove Button */}
         <div className="mt-2">
           <div className="flex justify-end gap-4 [&>*]:rounded-lg [&>*]:px-6 [&>*]:py-3 [&>*]:text-lg">
-            {event_work_start_date_time > current_date_time && !isWorker && !isReserve && (
-              <SignUp event_id={event_id} user_id={user_id} className="h-12 w-40 text-lg" />
-            )}
+            {event_work_start_date_time &&
+              event_work_start_date_time > current_date_time &&
+              !isWorker &&
+              !isReserve && (
+                <SignUp event_id={event_id} user_id={user_id} className="h-12 w-40 text-lg" />
+              )}
 
             {/* Reserves can always remove themselves, workers can if the event is more than three days away or there are reserves */}
             {isReserve ||
               (isWorker &&
-                (event_work_start_date_time.getTime() - current_date_time.getTime() >
-                  3 * 24 * 60 * 60 * 1000 ||
+                ((event_work_start_date_time &&
+                  event_work_start_date_time.getTime() - current_date_time.getTime() >
+                    3 * 24 * 60 * 60 * 1000) ||
                   reserveIds.length != 0) && (
                   <Remove event_id={event_id} user_id={user_id} className="h-12 w-40 text-lg" />
                 ))}

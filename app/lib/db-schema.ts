@@ -31,7 +31,7 @@ export const events = pgTable(
     responsible: uuid(),
     type: integer().default(0),
     sought_workers: integer().default(0),
-    date: date({ mode: 'date' }).default(sql`now()`),
+    date: date({ mode: 'string' }).default(sql`now()`),
     notes: text(),
     workers: uuid()
       .array()
@@ -53,7 +53,7 @@ export const logs = pgTable('logs', {
   admin_id: uuid().notNull(),
   type: text(),
   value: text(),
-  time: date({ mode: 'date' }).default(sql`now()`),
+  time: date({ mode: 'string' }).default(sql`now()`),
 });
 
 export const settings = pgTable('settings', {
@@ -67,7 +67,7 @@ export const streck = pgTable('streck', {
     .primaryKey()
     .notNull(),
   user_id: uuid().notNull(),
-  time: date({ mode: 'date' }).default(sql`now()`),
+  time: date({ mode: 'string' }).default(sql`now()`),
   num_streck: integer(),
   amount: integer(),
 });
