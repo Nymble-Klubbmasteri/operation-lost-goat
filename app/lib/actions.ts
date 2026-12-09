@@ -10,11 +10,12 @@ import { AuthError } from 'next-auth';
 import bcrypt from 'bcrypt';
 import { getGCSClient } from './gcs';
 import sharp from 'sharp';
-import { Streck, User } from './definitions';
 import { canViewEvent } from './event-visibility';
 import { fetchEventById } from './data';
 import { canReportEvent } from './utils';
 import { saveEvent, type EventEditorState } from './event-editor';
+import { refundStreck, updateBalance as adjustBalance } from './accounting-actions';
+import { reportUnexpectedError } from './report-unexpected-error';
 
 const bucketName = process.env.GCS_BUCKET_NAME!;
 const storage = getGCSClient().bucket(bucketName);
@@ -22,7 +23,7 @@ const storage = getGCSClient().bucket(bucketName);
 async function requireAdmin() {
   const session = await auth();
   if (!session?.user.isAdmin) redirect('/dashboard');
-  return session.user.id;
+  return session;
 }
 
 async function uploadToGCS(file: File, filename: string): Promise<string> {
@@ -113,7 +114,7 @@ const CreateUser = UserFormSchema.omit({
   food_pref: true,
 });
 export async function createUser(prevState: UserState, formData: FormData) {
-  await requireAdmin();
+  const { user: actor, sessionVersion = 0 } = await requireAdmin();
   const validatedFields = CreateUser.safeParse({
     name: formData.get('name'),
     email: formData.get('email'),
@@ -126,7 +127,6 @@ export async function createUser(prevState: UserState, formData: FormData) {
   });
 
   if (!validatedFields.success) {
-    console.error('Errors:', z.flattenError(validatedFields.error).fieldErrors);
     return {
       errors: z.flattenError(validatedFields.error).fieldErrors,
       message: 'Missing Fields. Failed to Create Invoice',
@@ -139,12 +139,19 @@ export async function createUser(prevState: UserState, formData: FormData) {
   const hashedPassword = await bcrypt.hash(password, 10);
 
   try {
-    await sql`
+    const created = await sql`
       INSERT INTO users (name, email, password, balance, role, is_admin, title, nickname, priority)
-      VALUES (${name}, ${email}, ${hashedPassword}, ${balance}, ${role}, ${isAdmin}, ${title}, ${nickname}, 10)
+      SELECT ${name}, ${email}, ${hashedPassword}, ${balance}::integer, ${role}, ${isAdmin}::boolean, ${title}, ${nickname}, 10
+      WHERE EXISTS (
+        SELECT 1 FROM users a WHERE a.id = ${actor.id} AND a.is_admin AND a.session_version = ${sessionVersion}
+      )
+      RETURNING id
     `;
+    if (!created.rows[0]) {
+      return { message: 'Användaren kunde inte skapas. Kontrollera din behörighet.' };
+    }
   } catch (error) {
-    console.error(error);
+    reportUnexpectedError(error);
     return {
       message: 'Database failed to create user',
     };
@@ -177,7 +184,6 @@ export async function createOrUpdateTimeReport(
   });
 
   if (!validatedFields.success) {
-    console.error('Errors:', z.flattenError(validatedFields.error).fieldErrors);
     return {
       errors: z.flattenError(validatedFields.error).fieldErrors,
       message: 'Missing Fields. Failed to update time report',
@@ -201,7 +207,7 @@ export async function createOrUpdateTimeReport(
       `;
     }
   } catch (error) {
-    console.error(error);
+    reportUnexpectedError(error);
     return { message: 'Database failed to update time report' };
   }
 
@@ -219,7 +225,6 @@ export async function createOrUpdateItem(id: number | null, _: any, formData: Fo
   });
 
   if (!validatedFields.success) {
-    console.error('Errors:', z.flattenError(validatedFields.error).fieldErrors);
     return {
       errors: z.flattenError(validatedFields.error).fieldErrors,
       message: 'Missing Fields. Failed to update Item',
@@ -245,7 +250,7 @@ export async function createOrUpdateItem(id: number | null, _: any, formData: Fo
       `;
     }
   } catch (error) {
-    console.error(error);
+    reportUnexpectedError(error);
     return {
       message: 'Database failed to update item',
     };
@@ -263,7 +268,6 @@ export async function createPicklistItem(event_id: string, _: any, formData: For
   });
 
   if (!validatedFields.success) {
-    console.error('Errors:', z.flattenError(validatedFields.error).fieldErrors);
     return {
       errors: z.flattenError(validatedFields.error).fieldErrors,
       message: 'Missing Fields. Failed to create picklist item',
@@ -278,7 +282,7 @@ export async function createPicklistItem(event_id: string, _: any, formData: For
       VALUES (${event_id}, ${item_id}, ${count})
     `;
   } catch (error) {
-    console.error(error);
+    reportUnexpectedError(error);
     return { message: 'Database failed to create picklist item' };
   }
 
@@ -298,7 +302,6 @@ export async function updatePicklistItem(
   });
 
   if (!validatedFields.success) {
-    console.error('Errors:', z.flattenError(validatedFields.error).fieldErrors);
     return {
       errors: z.flattenError(validatedFields.error).fieldErrors,
       message: 'Missing Fields. Failed to update picklist item',
@@ -315,7 +318,7 @@ export async function updatePicklistItem(
       WHERE (event_id = ${event_id}) AND (item_id = ${item_id})
     `;
   } catch (error) {
-    console.error(error);
+    reportUnexpectedError(error);
     return { message: 'Database failed to update picklist item' };
   }
 
@@ -323,13 +326,13 @@ export async function updatePicklistItem(
   redirect(`/dashboard/admin/events/${event_id}/picklist`);
 }
 
-const UpdateUser = UserFormSchema.omit({ id: true, likes: true, dislikes: true });
-export async function updateUser(id: string, prevState: UserState, formData: FormData) {
-  const admin_id = await requireAdmin();
+const UpdateUser = UserFormSchema.omit({ id: true, balance: true, likes: true, dislikes: true });
+
+export async function updateUser(id: string, _: UserState, formData: FormData) {
+  const { user: actor, sessionVersion = 0 } = await requireAdmin();
   const validatedFields = UpdateUser.safeParse({
     name: formData.get('name'),
     email: formData.get('email'),
-    balance: formData.get('balance'),
     password: formData.get('password'),
     role: formData.get('role'),
     isAdmin: formData.get('isAdmin'),
@@ -340,114 +343,32 @@ export async function updateUser(id: string, prevState: UserState, formData: For
   });
 
   if (!validatedFields.success) {
-    console.error('Errors:', z.flattenError(validatedFields.error).fieldErrors);
-    console.error('Balance type: ', typeof formData.get('balance'));
     return {
       errors: z.flattenError(validatedFields.error).fieldErrors,
       message: 'Missing Fields. Failed to update user.',
     };
   }
 
-  var { name, email, balance, password, role, isAdmin, nickname, title, priority, food_pref } =
+  const { name, email, password, role, isAdmin, nickname, title, priority, food_pref } =
     validatedFields.data;
-  email = email.toLowerCase();
-  if (priority) {
-  } else {
-    priority = 10;
-  }
-
-  // try {
-  //   let r = await sql`
-  //   ALTER TABLE users
-  //   ADD food_pref TEXT
-  //   `;
-  //   console.log("add users: ", r);
-
-  //   let r2 = await sql`
-  //     SELECT
-  //       *
-  //     FROM
-  //       users
-  //     WHERE
-  //       name ILIKE "David Schalin"
-  //   `;
-  //   console.log("r2: ", r2.rows[0]);
-  // } catch (error) {
-  //   console.error("ERROR: ", error);
-  // }
-
-  // Log balance updates:
   try {
-    let res;
-
-    // Run ONCE
-    // res = await sql`
-    // DROP TABLE IF EXISTS logs
-    // `;
-    // await sql`CREATE EXTENSION IF NOT EXISTS "uuid-ossp"`;
-
-    // res = await sql`
-    // CREATE TABLE IF NOT EXISTS logs(
-    //   id UUID DEFAULT uuid_generate_v4() PRIMARY KEY,
-    //   user_id UUID NOT NULL,
-    //   type TEXT,
-    //   value TEXT,
-    //   time DATE DEFAULT NOW(),
-    //   admin_id UUID NOT NULL
-    // );
-    // `;
-
-    // Actual code:
-    res = await sql<User>`
-    SELECT *
-    FROM users
-    WHERE id = ${id}
+    const hashedPassword = password.length >= 6 ? await bcrypt.hash(password, 10) : null;
+    const updated = await sql`
+      UPDATE users SET name = ${name}, email = ${email.toLowerCase()},
+        password = COALESCE(${hashedPassword}::text, password), role = ${role}, is_admin = ${isAdmin},
+        nickname = ${nickname}, title = ${title}, priority = ${priority || 10}, food_pref = ${food_pref}
+      WHERE id = ${id}
+        AND EXISTS (
+          SELECT 1 FROM users a WHERE a.id = ${actor.id} AND a.is_admin AND a.session_version = ${sessionVersion}
+        )
+      RETURNING id
     `;
-    if ((res.rows[0].balance as unknown as number) != balance) {
-      const diff = balance - (res.rows[0].balance as unknown as number);
-
-      await sql`
-      INSERT INTO logs(
-        user_id,
-        type,
-        value,
-        admin_id
-      )
-      VALUES(
-        ${id},
-        'balance_change',
-        ${diff},
-        ${admin_id}
-      )
-      `;
+    if (!updated.rows[0]) {
+      return { message: 'Användaren kunde inte sparas. Kontrollera din behörighet.' };
     }
   } catch (error) {
-    console.error('Error fetching user balance for accounting purposes:', error);
-  }
-
-  if (password.length >= 6) {
-    const hashedPassword = await bcrypt.hash(password, 10);
-    try {
-      await sql`
-        UPDATE users
-        SET name = ${name}, email = ${email}, balance = ${balance}, password = ${hashedPassword}, role = ${role}, is_admin = ${isAdmin}, nickname = ${nickname}, title = ${title}, priority = ${priority}, food_pref = ${food_pref}
-        WHERE id = ${id} 
-      `;
-    } catch (error) {
-      console.error('Update user error 1: ', error);
-      return { message: 'Database Error: Failed to Update User' };
-    }
-  } else {
-    try {
-      await sql`
-        UPDATE users
-        SET name = ${name}, email = ${email}, balance = ${balance}, role = ${role}, is_admin = ${isAdmin}, nickname = ${nickname}, title = ${title}, priority = ${priority}, food_pref = ${food_pref}
-        WHERE id = ${id}
-      `;
-    } catch (error) {
-      console.error('Update user error 2: ', error);
-      return { message: 'Database Error: Failed to Update User' };
-    }
+    reportUnexpectedError(error);
+    return { message: 'Database Error: Failed to Update User' };
   }
 
   revalidatePath('/dashboard/admin/users');
@@ -478,7 +399,6 @@ export async function updateProfile(prevState: UserState, formData: FormData) {
   });
 
   if (!validatedFields.success) {
-    console.error('Validated fields error:', z.flattenError(validatedFields.error).fieldErrors);
     return {
       errors: z.flattenError(validatedFields.error).fieldErrors,
       message: 'Kontrollera profiluppgifterna och försök igen.',
@@ -494,7 +414,7 @@ export async function updateProfile(prevState: UserState, formData: FormData) {
     niceUrl = await uploadProfileImage(formData.get('image_nice'), 'nice', id);
     chaoticUrl = await uploadProfileImage(formData.get('image_chaotic'), 'chaotic', id);
   } catch (error) {
-    console.error('Profile image upload failed:', error);
+    reportUnexpectedError(error);
     return { message: 'Profilbilden kunde inte laddas upp. Försök igen.' };
   }
 
@@ -518,7 +438,7 @@ export async function updateProfile(prevState: UserState, formData: FormData) {
     `;
     updated = result.rowCount === 1;
   } catch (error) {
-    console.error('Error:', error);
+    reportUnexpectedError(error);
     return { message: 'Profilen kunde inte sparas. Försök igen.' };
   }
   if (!updated) redirect('/login');
@@ -538,6 +458,7 @@ export async function deleteUser(id: string) {
     await sql`DELETE FROM users WHERE id = ${id}`;
     revalidatePath('/dasboard/admin/users');
   } catch (error) {
+    reportUnexpectedError(error);
     return {
       message: 'Database failed to delete user',
     };
@@ -552,6 +473,7 @@ export async function deleteEvent(id: string) {
     await sql`DELETE FROM events WHERE id = ${id}`;
     revalidatePath('/dasboard/admin/events');
   } catch (error) {
+    reportUnexpectedError(error);
     return {
       message: 'Database failed to delete event',
     };
@@ -564,6 +486,7 @@ export async function deleteItem(id: number) {
     await sql`DELETE FROM items WHERE id = ${id}`;
     revalidatePath('/dasboard/admin/items');
   } catch (error) {
+    reportUnexpectedError(error);
     return {
       message: 'Database failed to delete item',
     };
@@ -576,6 +499,7 @@ export async function deletePicklistItem(event_id: string, item_id: number) {
     await sql`DELETE FROM picklist_items WHERE event_id = ${event_id} AND item_id = ${item_id}`;
     revalidatePath(`/dasboard/admin/events/${event_id}/picklist`);
   } catch (error) {
+    reportUnexpectedError(error);
     return {
       message: 'Database failed to delete picklist item',
     };
@@ -628,8 +552,7 @@ export async function AddUserToEvent(event_id: string, user_id: string) {
       `;
     }
   } catch (error) {
-    console.error('Error adding user to event:', error);
-    throw new Error('Failed adding user to event');
+    throw new Error('Failed adding user to event', { cause: error });
   }
   revalidatePath(`dashboard/events/${event_id}/see`);
 }
@@ -670,8 +593,7 @@ export async function RemoveUserFromEvent(event_id: string, user_id: string) {
 
     revalidatePath(`/dashboard/events/${event_id}/see`);
   } catch (error) {
-    console.error('Error removing user from event:', error);
-    throw new Error('Failed removing user from event');
+    throw new Error('Failed removing user from event', { cause: error });
   }
 }
 
@@ -711,7 +633,7 @@ export async function AdminRemoveUserFromEvent(event_id: string, user_id: string
     revalidatePath(`/dashboard/admin/events/${event_id}/edit`);
     return { success: true };
   } catch (error) {
-    console.error('Error removing user from event:', error);
+    reportUnexpectedError(error);
     return { success: false, message: 'Failed to remove user from event' };
   }
 }
@@ -762,74 +684,17 @@ export async function resetStrecklistaPermanent() {
     );
     `;
   } catch (error) {
-    console.error('error when reseting strecklista:', error);
+    reportUnexpectedError(error);
   }
 }
 
-export async function updateBalance(user_id: string, diff: string) {
-  const admin_id = await requireAdmin();
-  try {
-    let res = await sql`
-      SELECT
-        balance
-      FROM
-        users
-      WHERE
-        id = ${user_id}
-    `;
-    let old_balance = Number(res.rows[0].balance);
-    let difff = Number(diff);
-    let new_balance = old_balance + difff;
-    await sql`
-      UPDATE
-        users
-      SET
-        balance = ${new_balance}
-      WHERE
-        id = ${user_id}
-    `;
-
-    await sql`
-    INSERT INTO logs(
-      user_id,
-      type,
-      value,
-      admin_id
-    )
-    VALUES(
-      ${user_id},
-      'balance_change',
-      ${diff},
-      ${admin_id}
-    )
-    `;
-  } catch (error) {
-    console.error('Error updating balance of user with id:', user_id, 'error:', error);
-  }
+export async function updateBalance(userId: string, _adminId: string, diff: string): Promise<void> {
+  // Keep the existing signature. The accounting action reads the actor from the session.
+  const result = await adjustBalance(userId, diff, randomUUID());
+  if (!result.ok) throw new Error(result.message);
 }
 
-export async function removeStreck(streck_id: string, user_id: string) {
-  await requireAdmin();
-  try {
-    let streck = await sql<Streck>`
-    SELECT *
-    FROM streck
-    WHERE id = ${streck_id}
-    `;
-
-    const amount = streck.rows[0].amount;
-    const user_id = streck.rows[0].user_id;
-    await sql`
-    UPDATE users
-    SET balance = balance + ${amount} 
-    WHERE id = ${user_id}`;
-
-    await sql`
-    DELETE FROM streck WHERE id = ${streck_id}
-    `;
-  } catch (error) {
-    console.error('Error removing streck with id:', streck_id, 'error:', error);
-  }
-
-  revalidatePath(`/dashboard/admin/listan/${user_id}`);
+export async function removeStreck(streckId: string, userId: string): Promise<void> {
+  const result = await refundStreck(streckId, userId);
+  if (!result.ok) throw new Error(result.message);
 }

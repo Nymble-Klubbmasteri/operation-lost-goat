@@ -80,7 +80,7 @@ export default async function UsersTable({
   );
 }
 
-function SeeUser({ id }: { id: string }) {
+export function SeeUser({ id }: { id: string }) {
   return (
     <div className="flex gap-2">
       <Link

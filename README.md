@@ -56,6 +56,24 @@ everyone out and keeps revoked cookies from being accepted by the older code.
 Vercel Instant Rollback restores the old deployment’s environment variables, so
 use a new deployment for this recovery.
 
+## Error monitoring
+
+The existing EU Sentry project is
+[`operation-lost-goat`](https://nymble-klubbmasteri.sentry.io/settings/projects/operation-lost-goat/keys/).
+Set its Client Key (DSN) as `NEXT_PUBLIC_SENTRY_DSN` in the Vercel project's
+**Production** environment. The next production deployment picks up the setting.
+
+For local testing, add the same variable to `.env.local` and restart the
+development server. The app builds and runs with the DSN unset. Set up an
+issue alert for the account that will triage errors.
+
+The integration reports browser and server errors. Reports include error types
+and stack frames. Request data, user fields, and raw exception messages stay
+out of reports. Tracing and Session Replay are disabled.
+
+Optional source map uploads use `SENTRY_ORG` and `SENTRY_PROJECT` for the
+organization and project slugs, and `SENTRY_AUTH_TOKEN` as a secret in Vercel.
+
 ## Code quality
 
 Use Node.js 24 and install the locked dependencies with `npm ci`.

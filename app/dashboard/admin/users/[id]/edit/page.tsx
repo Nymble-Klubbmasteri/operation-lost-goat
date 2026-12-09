@@ -5,6 +5,7 @@ import { notFound } from 'next/navigation';
 import { Metadata } from 'next';
 import { auth } from '@/auth';
 import { lusitana } from '@/app/ui/fonts';
+import { SetBalanceButton } from '@/app/ui/admin/accounting/buttons';
 
 export const metadata: Metadata = {
   title: 'User',
@@ -12,7 +13,6 @@ export const metadata: Metadata = {
 
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const user = await Promise.all([fetchUserById(id)]);
   const session = await auth();
   if (!session?.user.role) {
     return (
@@ -27,6 +27,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
     return <h1 className={`${lusitana.className} mb-4 text-xl md:text-2xl`}>Du har inget id!</h1>;
   }
 
+  const user = await fetchUserById(id);
   if (!user) {
     notFound();
   }
@@ -42,7 +43,11 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
           },
         ]}
       />
-      <Form user={user[0]} />
+      <div className="mb-4 flex items-center gap-3">
+        <p>Saldo: {user.balance} kr</p>
+        <SetBalanceButton userId={user.id} balance={user.balance} />
+      </div>
+      <Form user={user} />
     </main>
   );
 }

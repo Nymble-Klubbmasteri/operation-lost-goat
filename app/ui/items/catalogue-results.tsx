@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { loadItemCatalogue } from '@/app/lib/item-catalogue';
 import type { Item } from '@/app/lib/definitions';
 import Pagination from '@/app/ui/pagination';
+import { reportUnexpectedError } from '@/app/lib/report-unexpected-error';
 
 export default async function CatalogueResults({
   path,
@@ -22,7 +23,7 @@ export default async function CatalogueResults({
 
   const result = await Effect.runPromise(loadItemCatalogue(search).pipe(Effect.result));
   if (Result.isFailure(result)) {
-    console.error('Sortiment could not load:', result.failure);
+    reportUnexpectedError(result.failure);
     return (
       <p role="alert" className="mt-6 rounded-lg bg-surface-light p-4 dark:bg-surface-dark">
         Sortimentet kunde inte laddas. Ladda om sidan för att försöka igen.

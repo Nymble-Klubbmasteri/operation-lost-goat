@@ -1,7 +1,7 @@
 import { EventForm } from './definitions';
 
-export const formatDateToLocal = (dateStr: string, locale: string = 'en-SE') => {
-  const date = new Date(dateStr);
+export const formatDateToLocal = (value: string | Date, locale: string = 'en-SE') => {
+  const date = new Date(value);
   const options: Intl.DateTimeFormatOptions = {
     year: 'numeric',
     month: 'numeric',
@@ -68,14 +68,16 @@ export const itemTypeToString = (type: number) => {
   }
 };
 
-export const eventWorkStartDateTime = (event: EventForm): Date => {
+type EventWorkTime = Pick<EventForm, 'date' | 'start_work_time'>;
+
+export const eventWorkStartDateTime = (event: EventWorkTime): Date => {
   var date = new Date(event.date);
   date.setHours(parseInt(event.start_work_time.slice(0, 2)));
   date.setMinutes(parseInt(event.start_work_time.slice(3, 5)));
   return date;
 };
 
-export const eventIsReportable = (event: EventForm): boolean => {
+export const eventIsReportable = (event: EventWorkTime & Pick<EventForm, 'type'>): boolean => {
   const start_work_date_time = eventWorkStartDateTime(event);
   return eventTypeIsPaid(event.type) && start_work_date_time <= new Date();
 };

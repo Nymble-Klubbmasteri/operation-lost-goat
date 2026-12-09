@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation';
 import { auth } from '@/auth';
 import { CalendarDate } from './calendar-date';
 import { event_types, eventTypeIsPaid } from './utils';
+import { reportUnexpectedError } from './report-unexpected-error';
 
 const ShortText = Schema.Trim.check(Schema.isMinLength(1), Schema.isMaxLength(255));
 const ClockTime = Schema.String.check(Schema.isPattern(/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/));
@@ -137,7 +138,7 @@ export async function saveEvent(formData: FormData, id?: string): Promise<EventE
           'Eventet kunde inte sparas. Kontrollera din behörighet och att eventet finns kvar.',
       };
     case 'EventWriteFailed':
-      console.error('Event save failed:', failure.cause);
+      reportUnexpectedError(failure);
       return { message: 'Eventet kunde inte sparas just nu. Försök igen.' };
   }
 }

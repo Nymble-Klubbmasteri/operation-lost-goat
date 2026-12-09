@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { beforeEach, test } from 'node:test';
 import vm from 'node:vm';
+import { types } from '@vercel/postgres';
 import ts from 'typescript';
 
 import * as effect from 'effect';
@@ -13,7 +14,8 @@ import { postgresFixture } from './postgres.ts';
 const adminId = randomUUID();
 const memberId = randomUUID();
 const revalidated: string[] = [];
-const databaseErrors: unknown[][] = [];
+const reportedErrors: unknown[] = [];
+const reporting = { reportUnexpectedError: (error: unknown) => reportedErrors.push(error) };
 let session: { user: { id: string; isAdmin: boolean }; sessionVersion: number } | null;
 let writes = 0;
 
@@ -26,7 +28,6 @@ function load<Exports>(path: string, imports: Record<string, unknown> = {}) {
     {
       exports,
       process: { env: { GCS_BUCKET_NAME: 'fixture' } },
-      console: { error: (...args: unknown[]) => databaseErrors.push(args) },
       require(name: string) {
         assert.ok(name in imports, `Unexpected dependency: ${name}`);
         return imports[name];
@@ -59,6 +60,7 @@ const editor = load('app/lib/event-editor.ts', {
   'next/navigation': navigation,
   '@/auth': auth,
   './calendar-date': load('app/lib/calendar-date.ts', { effect }),
+  './report-unexpected-error': reporting,
   './utils': load('app/lib/utils.ts'),
 });
 
@@ -79,6 +81,8 @@ const { createEvent, updateEvent } = load<typeof import('../../app/lib/actions')
     './data': {},
     './utils': {},
     './event-editor': editor,
+    './accounting-actions': {},
+    './report-unexpected-error': reporting,
   },
 );
 
@@ -124,7 +128,7 @@ beforeEach(async () => {
   session = { user: { id: adminId, isAdmin: true }, sessionVersion: 0 };
   writes = 0;
   revalidated.length = 0;
-  databaseErrors.length = 0;
+  reportedErrors.length = 0;
 });
 
 test('create and edit persist validated values and preserve existing workers', async () => {
@@ -210,12 +214,15 @@ test('missing events and database failures return distinct messages without repo
   assert.match(missing.message ?? '', /finns kvar/);
   const failing = await createEvent({}, eventForm({ responsible: randomUUID() }));
   assert.equal(failing.message, 'Eventet kunde inte sparas just nu. Försök igen.');
-  assert.equal(databaseErrors.length, 1);
+  assert.equal(reportedErrors.length, 1);
+  assert.match(String(reportedErrors[0]), /EventWriteFailed/);
   assert.equal(await psql('SELECT COUNT(*) FROM events;'), '0');
   assert.equal(revalidated.length, 0);
 });
 
 test('PostgreSQL filters member event pages before counting and paginating', async () => {
+  const parseDate = types.getTypeParser(1082);
+  let reads = 0;
   await psql(`
     INSERT INTO events (name, date, type, payment)
     SELECT 'A restricted', CURRENT_DATE + 1, 3, 0 FROM generate_series(1, 8);
@@ -233,11 +240,22 @@ test('PostgreSQL filters member event pages before counting and paginating', asy
       '@vercel/postgres': {
         sql: {
           async query(statement: string, values: (string | number | boolean)[]) {
+            reads++;
             const rows = await query(
               `SELECT row_to_json(result) FROM (${statement}) AS result`,
               values,
             );
-            return { rows: rows ? rows.split('\n').map((row) => JSON.parse(row)) : [] };
+            return {
+              rows: rows.split('\n').map((line) => {
+                const { current_page, total_pages, date, ...event } = JSON.parse(line);
+                return {
+                  ...event,
+                  current_page: String(current_page),
+                  total_pages: String(total_pages),
+                  date: date === null ? null : parseDate(date),
+                };
+              }),
+            };
           },
         },
       },
@@ -245,12 +263,15 @@ test('PostgreSQL filters member event pages before counting and paginating', asy
   );
   const search = new URLSearchParams({ sort: 'name', page: '2' });
   const member = await effect.Effect.runPromise(loadVisibleEvents(search, 'Qnekt'));
+  assert.equal(reads, 1);
   assert.equal(member.totalPages, 1);
   assert.equal(member.currentPage, 1);
   assert.deepEqual(
     Array.from(member.events, (event) => event.name),
     ['B Public', 'C public'],
   );
+  assert.ok(member.events[0]?.date instanceof Date);
+  assert.equal(member.events[1]?.type, null);
 
   const privileged = await effect.Effect.runPromise(loadVisibleEvents(search, 'Marskalk'));
   assert.equal(privileged.totalPages, 2);
@@ -259,4 +280,12 @@ test('PostgreSQL filters member event pages before counting and paginating', asy
     Array.from(privileged.events, (event) => event.name),
     ['A restricted', 'B Public', 'C public'],
   );
+
+  const empty = await effect.Effect.runPromise(
+    loadVisibleEvents(new URLSearchParams({ query: 'restricted', page: '27' }), 'Qnekt'),
+  );
+  assert.equal(empty.totalPages, 0);
+  assert.equal(empty.currentPage, 1);
+  assert.equal(empty.events.length, 0);
+  assert.equal(reads, 3);
 });

@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { sql } from '@vercel/postgres';
 import bcrypt from 'bcrypt';
 import { cache } from 'react';
+import { reportUnexpectedError } from '@/app/lib/report-unexpected-error';
 
 declare module 'next-auth' {
   interface User {
@@ -31,25 +32,30 @@ const {
         if (!parsed.success) return null;
 
         const { email, password } = parsed.data;
-        const { rows } = await sql<{
-          id: string;
-          name: string;
-          email: string;
-          password: string;
-          session_version: number;
-        }>`
-          SELECT id, name, email, password, session_version FROM users
-          WHERE email = ${email.toLowerCase()}
-        `;
-        const user = rows[0];
-        if (!user || !(await bcrypt.compare(password, user.password))) return null;
+        try {
+          const { rows } = await sql<{
+            id: string;
+            name: string;
+            email: string;
+            password: string;
+            session_version: number;
+          }>`
+            SELECT id, name, email, password, session_version FROM users
+            WHERE email = ${email.toLowerCase()}
+          `;
+          const user = rows[0];
+          if (!user || !(await bcrypt.compare(password, user.password))) return null;
 
-        return {
-          id: user.id,
-          name: user.name,
-          email: user.email,
-          sessionVersion: user.session_version,
-        };
+          return {
+            id: user.id,
+            name: user.name,
+            email: user.email,
+            sessionVersion: user.session_version,
+          };
+        } catch (error) {
+          reportUnexpectedError(error);
+          throw new Error('Failed to verify credentials.');
+        }
       },
     }),
   ],

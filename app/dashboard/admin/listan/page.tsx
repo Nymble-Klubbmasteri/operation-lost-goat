@@ -25,7 +25,6 @@ export default async function Page({
   const query = sp?.query || '';
   const currentPage = Number(sp?.page) || 1;
 
-  const totalPages = await fetchStreckUsersPages(query);
   const session = await auth();
   if (!session?.user.role) {
     return (
@@ -35,6 +34,7 @@ export default async function Page({
   if (!session.user.isAdmin) {
     return <h1 className={`${lusitana.className} mb-4 text-xl md:text-2xl`}>Du är inte admin!</h1>;
   }
+  const totalPages = await fetchStreckUsersPages(query);
 
   return (
     <main>

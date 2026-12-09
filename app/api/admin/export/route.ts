@@ -1,16 +1,15 @@
 import { auth } from '@/auth';
 import { NextRequest } from 'next/server';
-import { fetchPaidEventsForExport } from '@/app/lib/data';
+import { loadPaidEventExport } from '@/app/lib/paid-event-export';
 import { CalendarDate } from '@/app/lib/calendar-date';
-import { Data, Effect, Schema } from 'effect';
+import { Effect, Schema } from 'effect';
+import { reportUnexpectedError } from '@/app/lib/report-unexpected-error';
 
 const DateRange = Schema.Struct({
   from: CalendarDate,
   to: CalendarDate,
 }).check(Schema.makeFilter(({ from, to }) => from <= to));
 const decodeDateRange = Schema.decodeUnknownEffect(DateRange);
-
-class PaidEventsReadError extends Data.TaggedError('PaidEventsReadError') {}
 
 // Tabs opened before deployment can still send the old form's Date.toDateString() value.
 function normalizeExportDate(value: string | null) {
@@ -26,10 +25,7 @@ const exportPaidEvents = Effect.fn('exportPaidEvents')(function* (query: URLSear
     from: normalizeExportDate(query.get('date_from')),
     to: normalizeExportDate(query.get('date_to')),
   });
-  return yield* Effect.tryPromise({
-    try: () => fetchPaidEventsForExport(from, to),
-    catch: () => new PaidEventsReadError(),
-  });
+  return yield* loadPaidEventExport(from, to);
 });
 
 export async function GET(request: NextRequest) {
@@ -48,10 +44,13 @@ export async function GET(request: NextRequest) {
     exportPaidEvents(request.nextUrl.searchParams).pipe(
       Effect.match({
         onSuccess: (events) => Response.json(events),
-        onFailure: (error) =>
-          error._tag === 'SchemaError'
-            ? Response.json({ error: 'invalid_date_range' }, { status: 400 })
-            : Response.json({ error: 'export_failed' }, { status: 500 }),
+        onFailure: (error) => {
+          if (error._tag === 'SchemaError') {
+            return Response.json({ error: 'invalid_date_range' }, { status: 400 });
+          }
+          reportUnexpectedError(error);
+          return Response.json({ error: 'export_failed' }, { status: 500 });
+        },
       }),
     ),
   );

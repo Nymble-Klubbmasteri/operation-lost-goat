@@ -1,7 +1,7 @@
 import { formatDateToLocal } from '@/app/lib/utils';
 import { GoToEvent } from './buttons';
 import Link from 'next/link';
-import { EventsTable } from '@/app/lib/definitions';
+import type { VisibleEvent } from '@/app/lib/event-list';
 import { ChevronUpIcon, ChevronDownIcon } from '@heroicons/react/24/solid';
 
 export default function EventsTablePage({
@@ -11,7 +11,7 @@ export default function EventsTablePage({
   sort,
   order,
 }: {
-  events: EventsTable[];
+  events: readonly VisibleEvent[];
   session: any;
   query: string;
   sort: 'name' | 'date';

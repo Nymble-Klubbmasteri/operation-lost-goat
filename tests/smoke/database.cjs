@@ -34,7 +34,13 @@ function queryRows(query, params) {
     assert.match(query, /, is_admin,/);
     assert.equal(params[1], 'new-admin@example.test');
     assert.equal(params[5], 'true');
-    return [];
+    assert.match(query, /a\.is_admin AND a\.session_version/);
+    const permissions = JSON.parse(readFileSync(process.env.SMOKE_PERMISSIONS_PATH, 'utf8'));
+    return permissions.isAdmin &&
+      params[8] === member.id &&
+      Number(params[9]) === member.session_version
+      ? [{ id: '258ca011-a297-4679-9889-11465f78ee02' }]
+      : [];
   }
   if (/^SELECT events.id,.*FROM events WHERE events.id/i.test(query)) {
     const event = JSON.parse(readFileSync(process.env.SMOKE_EVENT_PATH, 'utf8'));
@@ -82,11 +88,102 @@ function queryRows(query, params) {
   throw new Error(`Unexpected SQL in smoke test: ${query}`);
 }
 
+function leaderboardResponse() {
+  const entries = JSON.stringify([
+    { id: member.id, nickname: 'Fixture Leader', role: member.role, streckCount: '7' },
+  ]);
+  return Response.json({
+    command: 'SELECT',
+    rowCount: 1,
+    fields: [
+      { name: 'allTime', dataTypeID: 3802 },
+      { name: 'thisYear', dataTypeID: 3802 },
+      { name: 'recent', dataTypeID: 3802 },
+      { name: 'allTimeTotal', dataTypeID: 25 },
+      { name: 'yearTotal', dataTypeID: 25 },
+      { name: 'averagePerDay', dataTypeID: 701 },
+    ],
+    rows: [[entries, entries, entries, '7', '7', '0.02']],
+  });
+}
+
+function streckaAccountResponse({ params }) {
+  assert.deepEqual(params, [member.id]);
+  const permissionsPath = process.env.SMOKE_PERMISSIONS_PATH;
+  const role = permissionsPath
+    ? JSON.parse(require('node:fs').readFileSync(permissionsPath, 'utf8')).role
+    : member.role;
+  const balance = ['Marskalk', 'WraQ', 'Qnekt'].includes(role);
+  const skold = ['Marskalk', 'WraQ', 'Killing'].includes(role);
+  const flipper = ['Marskalk', 'WraQ'].includes(role);
+  const rows =
+    balance || skold || flipper
+      ? [
+          [
+            balance ? member.balance : null,
+            balance ? '0' : null,
+            balance ? '0700000000' : null,
+            skold ? 't' : 'f',
+            skold ? 'Fixture Shield' : null,
+            flipper ? 't' : 'f',
+            flipper ? 'Fixture Flipper' : null,
+          ],
+        ]
+      : [];
+  return Response.json({
+    command: 'SELECT',
+    rowCount: rows.length,
+    fields: [
+      { name: 'balance', dataTypeID: 23 },
+      { name: 'streckCount', dataTypeID: 25 },
+      { name: 'swishNumber', dataTypeID: 25 },
+      { name: 'showSkold', dataTypeID: 16 },
+      { name: 'skoldCode', dataTypeID: 25 },
+      { name: 'showFlipper', dataTypeID: 16 },
+      { name: 'flipperCode', dataTypeID: 25 },
+    ],
+    rows,
+  });
+}
+
+function scheduleResponse({ params }) {
+  const [userId, view] = params;
+  assert.equal(userId, member.id);
+  assert.ok(['upcoming', 'all'].includes(view));
+  const rows = [
+    ['00000000-0000-4000-8000-000000000011', 'Fixture Upcoming Shift', '2099-12-01', '4', '18:00'],
+  ];
+  if (view === 'all') {
+    rows.push([
+      '00000000-0000-4000-8000-000000000012',
+      'Fixture Past Shift',
+      '2020-12-01',
+      '4',
+      '18:00',
+    ]);
+  }
+  return Response.json({
+    command: 'SELECT',
+    rowCount: rows.length,
+    fields: [
+      { name: 'id', dataTypeID: 2950 },
+      { name: 'name', dataTypeID: 25 },
+      { name: 'date', dataTypeID: 25 },
+      { name: 'type', dataTypeID: 23 },
+      { name: 'start_work_time', dataTypeID: 25 },
+    ],
+    rows,
+  });
+}
+
 const fetch = globalThis.fetch;
 globalThis.fetch = async (input, init) => {
   const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
   if (url.hostname !== 'api.example.test') return fetch(input, init);
   assert.equal(new Headers(init.headers).get('neon-connection-string'), process.env.POSTGRES_URL);
+  if (/WITH counts_by_user AS/i.test(init.body)) return leaderboardResponse();
+  if (/AS visible_settings/i.test(init.body)) return streckaAccountResponse(JSON.parse(init.body));
+  if (/= ANY\(workers\)/i.test(init.body)) return scheduleResponse(JSON.parse(init.body));
   const { query, params } = JSON.parse(init.body);
   const rows = queryRows(query.replace(/\s+/g, ' ').trim(), params);
   const columns = Object.keys(rows[0] ?? {});
