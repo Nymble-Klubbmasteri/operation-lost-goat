@@ -127,29 +127,29 @@ export async function fetchEventsPagesAdmin(query: string) {
   }
 }
 
-function userSearch(query: string) {
+function userSearch(query: string, searchNickname: boolean) {
   const pattern = `%${query}%`;
-  return [
+  return or(
     ilike(users.email, pattern),
     ilike(users.name, pattern),
+    ilike(users.role, pattern),
     ilike(expression`${users.balance}::text`, pattern),
-  ];
+    searchNickname ? ilike(users.nickname, `%${query}`) : undefined,
+  );
 }
 
-const streckRoles = or(
-  ilike(users.role, 'Marskalk'),
-  ilike(users.role, 'WraQ'),
-  ilike(users.role, 'Qnekt'),
-);
+function streckUserSearch(query: string) {
+  return and(
+    userSearch(query, false),
+    or(ilike(users.role, 'Marskalk'), ilike(users.role, 'WraQ'), ilike(users.role, 'Qnekt')),
+  );
+}
 
 export async function fetchUsersPages(query: string) {
   noStore();
   try {
     const [result] = await runQuery(() =>
-      getDb()
-        .select({ total: count() })
-        .from(users)
-        .where(or(...userSearch(query))),
+      getDb().select({ total: count() }).from(users).where(userSearch(query, true)),
     );
     return Math.ceil(result.total / ITEMS_PER_PAGE);
   } catch (error) {
@@ -161,10 +161,7 @@ export async function fetchStreckUsersPages(query: string) {
   noStore();
   try {
     const [result] = await runQuery(() =>
-      getDb()
-        .select({ total: count() })
-        .from(users)
-        .where(and(or(...userSearch(query)), streckRoles)),
+      getDb().select({ total: count() }).from(users).where(streckUserSearch(query)),
     );
     return Math.ceil(result.total / ITEMS_PER_PAGE);
   } catch (error) {
@@ -203,16 +200,12 @@ export async function fetchFilteredUsers(
     }
     const column = userSortColumns[sort];
     const ordering = order === 'DESC' ? desc(column) : asc(column);
-    // The existing balance sort searches account fields. Other sorts also match nickname suffixes.
-    const nickname = sort === 'balance' ? undefined : ilike(users.nickname, `%${query}`);
-    const match = or(...userSearch(query), ilike(users.role, `%${query}%`), nickname);
-
     return await runQuery(() =>
       getDb()
         .select({ ...userList, nickname: users.nickname })
         .from(users)
-        .where(match)
-        .orderBy(ordering)
+        .where(userSearch(query, true))
+        .orderBy(ordering, asc(users.id))
         .limit(ITEMS_PER_PAGE)
         .offset(offset),
     );
@@ -225,13 +218,12 @@ export async function fetchStreckFilteredUsers(query: string, currentPage: numbe
   noStore();
   const offset = (currentPage - 1) * ITEMS_PER_PAGE;
   try {
-    const match = or(...userSearch(query), ilike(users.role, `%${query}%`));
     return await runQuery(() =>
       getDb()
         .select(userList)
         .from(users)
-        .where(and(match, streckRoles))
-        .orderBy(asc(users.name))
+        .where(streckUserSearch(query))
+        .orderBy(asc(users.name), asc(users.id))
         .limit(ITEMS_PER_PAGE)
         .offset(offset),
     );

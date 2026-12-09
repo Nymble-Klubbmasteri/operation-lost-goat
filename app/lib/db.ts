@@ -3,9 +3,9 @@ import 'server-only';
 import { types } from '@neondatabase/serverless';
 import { DrizzleQueryError, sql as statement, type SQL } from 'drizzle-orm';
 import { drizzle, type NeonHttpDatabase } from 'drizzle-orm/neon-http';
+import parsePostgresDate from 'postgres-date';
 
 let db: NeonHttpDatabase | undefined;
-const parseDate = types.getTypeParser(types.builtins.DATE);
 
 export function getDb() {
   if (!db) {
@@ -37,7 +37,7 @@ export async function executeSql<Row extends Record<string, unknown> = Record<st
     for (const row of result.rows) {
       const rowData: Record<string, unknown> = row;
       const value = rowData[name];
-      if (typeof value === 'string') rowData[name] = parseDate(value);
+      if (typeof value === 'string') rowData[name] = parsePostgresDate(value);
     }
   }
 
