@@ -20,6 +20,8 @@
 /.oxfmtrc.json @Karamellkungen @azraneth
 /seed*.js @Karamellkungen @azraneth
 /migrations/ @Karamellkungen @azraneth
+/drizzle/ @Karamellkungen @azraneth
+/drizzle.config.ts @Karamellkungen @azraneth
 /scripts/ @Karamellkungen @azraneth
 /vercel.json @Karamellkungen @azraneth
 /tests/ @Karamellkungen @azraneth

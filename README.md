@@ -21,9 +21,7 @@ This project uses [`next/font`](https://nextjs.org/docs/basic-features/font-opti
 
 Set `MIGRATION_DATABASE_URL` to a direct PostgreSQL connection for the intended
 database, using a role with schema change permissions. For hosted databases,
-use TLS and the direct connection provided by the host. The app keeps using
-its existing database connection. Run migrations separately from Vercel
-deployments.
+use TLS and the direct connection provided by the host.
 
 ### Start an empty database
 
@@ -52,9 +50,26 @@ history stay intact. The original permissions migration is archived at
 1. Edit `app/lib/db-schema.ts` and run `npm run db:generate -- --name <change>`.
 2. Review and commit the SQL and metadata in `drizzle/`. CI checks the migration
    history and catches schema edits that still need a generated migration.
-3. Rehearse `npm run db:migrate` on a disposable database before running it
-   against the intended database. Confirm with `npm run db:status -- --exit-code`.
-   Time schema changes with application deployment when the code depends on them.
+3. Rehearse `npm run db:migrate` on a disposable database. Keep schema changes
+   compatible with the live release while the migration runs. For a rename or
+   removal, ship code that works with the transition before removing the old column.
+
+### Automate production migrations
+
+1. Adopt the baseline on the existing production database using the procedure above.
+2. Restrict the GitHub environment `production-migrations` to deployments from
+   `main` and set its `MIGRATION_DATABASE_URL` secret to the direct production
+   connection for the migration role.
+3. After the first successful run of **Apply production database migrations**
+   on `main`, select that GitHub job as a required [Vercel Deployment
+   Check](https://vercel.com/docs/deployment-checks). Keep production domain
+   assignment enabled. Complete this setup before merging a schema change
+   that the app depends on.
+
+Each push to `main` runs the migrations and verifies the recorded history.
+Vercel can build in parallel and promotes the new release once the check passes.
+Preview builds use their ordinary workflow. If a migration fails, the current
+release continues serving traffic. Address the failure and rerun the GitHub job.
 
 Keep applied SQL intact. Use a new reviewed migration to undo a schema change.
 
