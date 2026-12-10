@@ -9,6 +9,7 @@
     "lint": "oxlint --deny-warnings .",
     "seed": "node -r dotenv/config ./seed.js",
     "db:generate": "drizzle-kit generate",
+    "postdb:generate": "node scripts/db/compact-snapshots.mts",
     "db:check": "drizzle-kit check",
     "db:status": "node scripts/db/migrate.mts status",
     "db:migrate": "node scripts/db/migrate.mts migrate",
