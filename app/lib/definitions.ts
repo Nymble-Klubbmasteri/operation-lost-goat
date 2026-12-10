@@ -1,4 +1,6 @@
 import type { CalendarDate } from './calendar-date';
+import type { events, time_reports } from './db-schema';
+import type { fetchUserById, fetchPicklist } from './data';
 
 // This file contains type definitions for your data.
 // It describes the shape of the data, and what data type each property should accept.
@@ -82,41 +84,9 @@ export type EventField = {
   name: string;
 };
 
-export type UserForm = {
-  id: string;
-  name: string;
-  email: string;
-  balance: number;
-  password: string;
-  role: string;
-  isAdmin: boolean;
-  image_nice_url: string;
-  image_chaotic_url: string;
-  likes: string;
-  dislikes: string;
-  nickname: string;
-  title: string;
-  priority: number;
-  food_pref: string;
-};
+export type UserForm = NonNullable<Awaited<ReturnType<typeof fetchUserById>>>;
 
-export type EventForm = {
-  id: string;
-  name: string;
-  start_work_time: string;
-  start_event_time: string;
-  end_event_time: string;
-  end_work_time: string;
-  locations: string;
-  responsible: string;
-  type: number;
-  sought_workers: number;
-  date: CalendarDate | null;
-  notes: string;
-  workers: string[];
-  reserves: string[];
-  payment: number;
-};
+export type EventForm = typeof events.$inferSelect;
 
 export type Setting = {
   key: string;
@@ -129,12 +99,7 @@ export type UpdateBalanceForm = {
   admin_id: string;
 };
 
-export type TimeReport = {
-  event_id: string;
-  user_id: string;
-  start_time: string;
-  end_time: string;
-};
+export type TimeReport = typeof time_reports.$inferSelect;
 
 export type Item = {
   id: number;
@@ -144,9 +109,4 @@ export type Item = {
   type: number;
 };
 
-export type PicklistItem = {
-  // event_id: string;
-  item_id: number;
-  name: string;
-  count: number;
-};
+export type PicklistItem = Awaited<ReturnType<typeof fetchPicklist>>[number];

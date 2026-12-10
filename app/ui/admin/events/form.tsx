@@ -59,7 +59,7 @@ export default function Form({ event, users }: { event: EventForm | null; users:
                 name="name"
                 type="text"
                 placeholder="Ange eventnamn..."
-                defaultValue={event ? event.name : ''}
+                defaultValue={event?.name ?? ''}
                 className="peer block w-full rounded-md border border-gray-200 bg-white py-2 pl-10 text-sm text-gray-900 outline-2 placeholder:text-gray-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:placeholder:text-gray-400"
                 aria-invalid={Boolean(state.errors?.name)}
                 aria-describedby="name-error"
@@ -82,7 +82,7 @@ export default function Form({ event, users }: { event: EventForm | null; users:
                 id="start_work_time"
                 name="start_work_time"
                 type="time"
-                defaultValue={event ? event.start_work_time : ''}
+                defaultValue={event?.start_work_time ?? ''}
                 className="rounded-md border border-gray-200 bg-white py-2 pl-10 pr-2 text-sm text-gray-900 outline-2 placeholder:text-gray-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:placeholder:text-gray-400"
                 aria-invalid={Boolean(state.errors?.start_work_time)}
                 aria-describedby="start_work_time-error"
@@ -97,7 +97,7 @@ export default function Form({ event, users }: { event: EventForm | null; users:
                 id="end_work_time"
                 name="end_work_time"
                 type="time"
-                defaultValue={event ? event.end_work_time : ''}
+                defaultValue={event?.end_work_time ?? ''}
                 className="w-35 rounded-md border border-gray-200 bg-white py-2 pl-10 pr-2 text-sm text-gray-900 outline-2 placeholder:text-gray-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:placeholder:text-gray-400"
                 aria-invalid={Boolean(state.errors?.end_work_time)}
                 aria-describedby="end_work_time-error"
@@ -120,7 +120,7 @@ export default function Form({ event, users }: { event: EventForm | null; users:
                 id="start_event_time"
                 name="start_event_time"
                 type="time"
-                defaultValue={event ? event.start_event_time : ''}
+                defaultValue={event?.start_event_time ?? ''}
                 className="rounded-md border border-gray-200 bg-white py-2 pl-10 pr-2 text-sm text-gray-900 outline-2 placeholder:text-gray-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:placeholder:text-gray-400"
                 aria-invalid={Boolean(state.errors?.start_event_time)}
                 aria-describedby="start_event_time-error"
@@ -135,7 +135,7 @@ export default function Form({ event, users }: { event: EventForm | null; users:
                 id="end_event_time"
                 name="end_event_time"
                 type="time"
-                defaultValue={event ? event.end_event_time : ''}
+                defaultValue={event?.end_event_time ?? ''}
                 className="w-35 rounded-md border border-gray-200 bg-white py-2 pl-10 pr-2 text-sm text-gray-900 outline-2 placeholder:text-gray-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:placeholder:text-gray-400"
                 aria-invalid={Boolean(state.errors?.end_event_time)}
                 aria-describedby="end_event_time-error"
@@ -159,7 +159,7 @@ export default function Form({ event, users }: { event: EventForm | null; users:
                 name="sought_workers"
                 type="number"
                 step="1"
-                defaultValue={event ? event.sought_workers : ''}
+                defaultValue={event?.sought_workers ?? ''}
                 placeholder="Ange antal arbetare..."
                 className="peer block w-full rounded-md border border-gray-200 bg-white py-2 pl-10 text-sm text-gray-900 outline-2 placeholder:text-gray-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:placeholder:text-gray-400"
                 aria-invalid={Boolean(state.errors?.sought_workers)}
@@ -240,7 +240,7 @@ export default function Form({ event, users }: { event: EventForm | null; users:
                 name="locations"
                 type="text"
                 placeholder="Ange lokaler..."
-                defaultValue={event ? event.locations : ''}
+                defaultValue={event?.locations ?? ''}
                 className="peer block w-full rounded-md border border-gray-200 bg-white py-2 pl-10 text-sm text-gray-900 outline-2 placeholder:text-gray-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:placeholder:text-gray-400"
                 aria-invalid={Boolean(state.errors?.locations)}
                 aria-describedby="locations-error"
@@ -262,7 +262,7 @@ export default function Form({ event, users }: { event: EventForm | null; users:
               id="responsible"
               name="responsible"
               className="peer block w-full cursor-pointer rounded-md border border-gray-200 bg-white py-2 pl-10 text-sm text-gray-900 outline-2 placeholder:text-gray-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:placeholder:text-gray-400"
-              defaultValue={event ? event.responsible : ''}
+              defaultValue={event?.responsible ?? ''}
               aria-invalid={Boolean(state.errors?.responsible)}
               aria-describedby="responsible-error"
               required
@@ -326,7 +326,7 @@ export default function Form({ event, users }: { event: EventForm | null; users:
                   name="payment"
                   type="number"
                   step="1"
-                  defaultValue={event ? event.payment : ''}
+                  defaultValue={event?.payment ?? ''}
                   placeholder="Ange lön i kr/t..."
                   className="peer block w-full rounded-md border border-gray-200 bg-white py-2 pl-10 text-sm text-gray-900 outline-2 placeholder:text-gray-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:placeholder:text-gray-400"
                   aria-invalid={Boolean(state.errors?.payment)}
@@ -378,7 +378,7 @@ export default function Form({ event, users }: { event: EventForm | null; users:
               name="notes"
               aria-invalid={Boolean(state.errors?.notes)}
               aria-describedby="notes-error"
-              defaultValue={event ? event.notes : ''}
+              defaultValue={event?.notes ?? ''}
               placeholder="Ange eventdetaljer..."
               rows={4}
               className="peer block w-full rounded-md border border-gray-200 bg-white py-2 pl-10 pr-3 text-sm text-gray-900 outline-2 placeholder:text-gray-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:placeholder:text-gray-400"

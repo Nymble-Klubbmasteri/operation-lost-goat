@@ -1,6 +1,8 @@
 'use server';
 
-import { sql } from '@vercel/postgres';
+import { and, eq, sql } from 'drizzle-orm';
+import { getDb, runQuery } from './db';
+import { streck } from './db-schema';
 import { getSessionIdentity } from '@/auth';
 
 export async function strecka(requestedAmount: number, purchaseId: string) {
@@ -22,7 +24,8 @@ export async function strecka(requestedAmount: number, purchaseId: string) {
 
   // Lock the account before pricing, so concurrent purchases price against the latest balance.
   // Inserting the receipt and debiting the account share one PostgreSQL statement and commit.
-  const result = await sql<{ id: string }>`
+  const result = await runQuery(() =>
+    getDb().execute<{ id: string }>(sql`
     WITH account AS MATERIALIZED (
       SELECT id, balance
       FROM users
@@ -56,15 +59,21 @@ export async function strecka(requestedAmount: number, purchaseId: string) {
     UPDATE users SET balance = users.balance - recorded.amount
     FROM recorded WHERE users.id = recorded.user_id
     RETURNING recorded.id
-  `;
+  `),
+  );
 
   if (result.rows[0]) return result.rows[0];
 
   // A concurrent retry may have waited for the original transaction. A new statement sees
   // that commit even when the previous statement's snapshot could not see the receipt yet.
-  const previous = await sql<{ id: string }>`
-    SELECT id FROM streck WHERE id = ${purchaseId} AND user_id = ${userId} AND num_streck = ${count}
-  `;
-  if (previous.rows[0]) return previous.rows[0];
+  const [previous] = await runQuery(() =>
+    getDb()
+      .select({ id: streck.id })
+      .from(streck)
+      .where(
+        and(eq(streck.id, purchaseId), eq(streck.user_id, userId), eq(streck.num_streck, count)),
+      ),
+  );
+  if (previous) return previous;
   throw new Error('The purchase was not recorded');
 }

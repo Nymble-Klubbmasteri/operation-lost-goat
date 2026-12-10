@@ -1,16 +1,17 @@
-const { db } = require('@vercel/postgres');
+const { sql } = require('drizzle-orm');
+const { createSeedClient } = require('./scripts/seed-db.cjs');
 const { invoices, customers, revenue, users, events } = require('./app/lib/placeholder-data.js');
 const bcrypt = require('bcrypt');
 
 async function seedStreck(client) {
   try {
-    await client.sql`DROP TABLE IF EXISTS streck`;
-    await client.sql`CREATE EXTENSION IF NOT EXISTS "uuid-ossp"`;
+    await client.execute(sql`DROP TABLE IF EXISTS streck`);
+    await client.execute(sql`CREATE EXTENSION IF NOT EXISTS "uuid-ossp"`);
 
-    await client.sql`
+    await client.execute(sql`
         DROP TABLE IF EXISTS logs
-        `;
-    await client.sql`
+        `);
+    await client.execute(sql`
     CREATE TABLE IF NOT EXISTS logs(
       id UUID DEFAULT uuid_generate_v4() PRIMARY KEY,
       user_id UUID NOT NULL,
@@ -18,10 +19,10 @@ async function seedStreck(client) {
       value TEXT,
       time DATE DEFAULT NOW()
     );
-    `;
+    `);
 
     // create the "streck" table if it doesnt exist
-    const createTable = await client.sql`
+    const createTable = await client.execute(sql`
       CREATE TABLE IF NOT EXISTS streck (
         id UUID DEFAULT uuid_generate_v4() PRIMARY KEY,
         user_id UUID NOT NULL,
@@ -29,7 +30,7 @@ async function seedStreck(client) {
         num_streck INT,
         amount INT
       );
-    `;
+    `);
 
     console.log(`Created "streck" table`);
     return createTable;
@@ -41,10 +42,10 @@ async function seedStreck(client) {
 
 async function seedUsers(client) {
   try {
-    await client.sql`DROP TABLE IF EXISTS users`;
-    await client.sql`CREATE EXTENSION IF NOT EXISTS "uuid-ossp"`;
+    await client.execute(sql`DROP TABLE IF EXISTS users`);
+    await client.execute(sql`CREATE EXTENSION IF NOT EXISTS "uuid-ossp"`);
     // Create the "users" table if it doesn't exist
-    const createTable = await client.sql`
+    const createTable = await client.execute(sql`
       CREATE TABLE IF NOT EXISTS users (
         id UUID DEFAULT uuid_generate_v4() PRIMARY KEY,
         name VARCHAR(255) NOT NULL,
@@ -61,7 +62,7 @@ async function seedUsers(client) {
         nickname VARCHAR(255) DEFAULT '',
         priority INT DEFAULT 10
       );
-    `;
+    `);
 
     console.log(`Created "users" table`);
 
@@ -70,17 +71,17 @@ async function seedUsers(client) {
       users.map(async (user) => {
         const hashedPassword = await bcrypt.hash(user.password, 10);
         if (user.admin) {
-          return client.sql`
+          return client.execute(sql`
           INSERT INTO users (name, email, password, image_nice_url, image_chaotic_url, admin)
-          VALUES (${user.name}, ${user.email}, ${hashedPassword}, ${user.image_nice_url}, ${user.image_chaotic_url}, ${user.admin})
+          VALUES (${user.name}, ${user.email}, ${hashedPassword}, ${user.image_nice_url ?? null}, ${user.image_chaotic_url ?? null}, ${user.admin})
           ON CONFLICT (id) DO NOTHING;
-          `;
+          `);
         } else {
-          return client.sql`
+          return client.execute(sql`
           INSERT INTO users (name, email, password, image_nice_url, image_chaotic_url)
-          VALUES (${user.name}, ${user.email}, ${hashedPassword}, ${user.image_nice_url}, ${user.image_chaotic_url})
+          VALUES (${user.name}, ${user.email}, ${hashedPassword}, ${user.image_nice_url ?? null}, ${user.image_chaotic_url ?? null})
           ON CONFLICT (id) DO NOTHING;
-          `;
+          `);
         }
       }),
     );
@@ -99,8 +100,8 @@ async function seedUsers(client) {
 
 async function seedEvents(client) {
   try {
-    await client.sql`DROP TABLE IF EXISTS events`;
-    const createTable = await client.sql`
+    await client.execute(sql`DROP TABLE IF EXISTS events`);
+    const createTable = await client.execute(sql`
     CREATE TABLE IF NOT EXISTS events (
       id UUID DEFAULT uuid_generate_v4() PRIMARY KEY,
       name VARCHAR(255) NOT NULL,
@@ -117,14 +118,14 @@ async function seedEvents(client) {
       workers UUID[] DEFAULT array[]::UUID[],
       reserves UUID[] DEFAULT array[]::UUID[]
     );
-    `;
+    `);
 
     console.log(`Created "events" table`);
 
     // Insert data into the events table
     const insertedEvents = await Promise.all(
       events.map(async (event) => {
-        return client.sql`
+        return client.execute(sql`
         INSERT INTO events (
                             name, 
                             start_work_time, 
@@ -139,18 +140,18 @@ async function seedEvents(client) {
                           )
         VALUES (
           ${event.name}, 
-          ${event.start_work_time}, 
-          ${event.start_event_time}, 
-          ${event.end_event_time},
-          ${event.end_work_time},
-          ${event.locations},
-          ${event.type},
-          ${event.sought_workers},
-          ${event.date},
-          ${event.notes}
+          ${event.start_work_time ?? null},
+          ${event.start_event_time ?? null},
+          ${event.end_event_time ?? null},
+          ${event.end_work_time ?? null},
+          ${event.locations ?? null},
+          ${event.type ?? null},
+          ${event.sought_workers ?? null},
+          ${event.date ?? null},
+          ${event.notes ?? null}
           )
         ON CONFLICT (id) DO NOTHING;
-      `;
+      `);
       }),
     );
     console.log(`Seeded ${insertedEvents.length} events`);
@@ -167,10 +168,10 @@ async function seedEvents(client) {
 
 async function seedInvoices(client) {
   try {
-    await client.sql`CREATE EXTENSION IF NOT EXISTS "uuid-ossp"`;
+    await client.execute(sql`CREATE EXTENSION IF NOT EXISTS "uuid-ossp"`);
 
     // Create the "invoices" table if it doesn't exist
-    const createTable = await client.sql`
+    const createTable = await client.execute(sql`
     CREATE TABLE IF NOT EXISTS invoices (
     id UUID DEFAULT uuid_generate_v4() PRIMARY KEY,
     customer_id UUID NOT NULL,
@@ -178,18 +179,18 @@ async function seedInvoices(client) {
     status VARCHAR(255) NOT NULL,
     date DATE NOT NULL
   );
-`;
+`);
 
     console.log(`Created "invoices" table`);
 
     // Insert data into the "invoices" table
     const insertedInvoices = await Promise.all(
-      invoices.map(
-        (invoice) => client.sql`
+      invoices.map((invoice) =>
+        client.execute(sql`
         INSERT INTO invoices (customer_id, amount, status, date)
-        VALUES (${invoice.customer_id}, ${invoice.amount}, ${invoice.status}, ${invoice.date})
+        VALUES (${invoice.customer_id}, ${invoice.amount}, ${invoice.status ?? null}, ${invoice.date ?? null})
         ON CONFLICT (id) DO NOTHING;
-      `,
+      `),
       ),
     );
 
@@ -207,28 +208,28 @@ async function seedInvoices(client) {
 
 async function seedCustomers(client) {
   try {
-    await client.sql`CREATE EXTENSION IF NOT EXISTS "uuid-ossp"`;
+    await client.execute(sql`CREATE EXTENSION IF NOT EXISTS "uuid-ossp"`);
 
     // Create the "customers" table if it doesn't exist
-    const createTable = await client.sql`
+    const createTable = await client.execute(sql`
       CREATE TABLE IF NOT EXISTS customers (
         id UUID DEFAULT uuid_generate_v4() PRIMARY KEY,
         name VARCHAR(255) NOT NULL,
         email VARCHAR(255) NOT NULL,
         image_url VARCHAR(255) NOT NULL
       );
-    `;
+    `);
 
     console.log(`Created "customers" table`);
 
     // Insert data into the "customers" table
     const insertedCustomers = await Promise.all(
-      customers.map(
-        (customer) => client.sql`
+      customers.map((customer) =>
+        client.execute(sql`
         INSERT INTO customers (id, name, email, image_url)
-        VALUES (${customer.id}, ${customer.name}, ${customer.email}, ${customer.image_url})
+        VALUES (${customer.id}, ${customer.name}, ${customer.email}, ${customer.image_url ?? null})
         ON CONFLICT (id) DO NOTHING;
-      `,
+      `),
       ),
     );
 
@@ -247,23 +248,23 @@ async function seedCustomers(client) {
 async function seedRevenue(client) {
   try {
     // Create the "revenue" table if it doesn't exist
-    const createTable = await client.sql`
+    const createTable = await client.execute(sql`
       CREATE TABLE IF NOT EXISTS revenue (
         month VARCHAR(4) NOT NULL UNIQUE,
         revenue INT NOT NULL
       );
-    `;
+    `);
 
     console.log(`Created "revenue" table`);
 
     // Insert data into the "revenue" table
     const insertedRevenue = await Promise.all(
-      revenue.map(
-        (rev) => client.sql`
+      revenue.map((rev) =>
+        client.execute(sql`
         INSERT INTO revenue (month, revenue)
         VALUES (${rev.month}, ${rev.revenue})
         ON CONFLICT (month) DO NOTHING;
-      `,
+      `),
       ),
     );
 
@@ -280,7 +281,7 @@ async function seedRevenue(client) {
 }
 
 async function main() {
-  const client = await db.connect();
+  const client = createSeedClient();
 
   await seedUsers(client);
   await seedCustomers(client);
@@ -288,8 +289,6 @@ async function main() {
   await seedRevenue(client);
   await seedEvents(client);
   await seedStreck(client);
-
-  await client.end();
 }
 
 main().catch((err) => {

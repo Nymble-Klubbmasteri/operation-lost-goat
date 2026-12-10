@@ -2,7 +2,9 @@ import NextAuth from 'next-auth';
 import { authConfig } from '@/auth.config';
 import Credentials from 'next-auth/providers/credentials';
 import { z } from 'zod';
-import { sql } from '@vercel/postgres';
+import { eq } from 'drizzle-orm';
+import { getDb, runQuery } from '@/app/lib/db';
+import { users } from '@/app/lib/db-schema';
 import bcrypt from 'bcrypt';
 import { cache } from 'react';
 import { reportUnexpectedError } from '@/app/lib/report-unexpected-error';
@@ -23,16 +25,17 @@ const {
 
         const { email, password } = parsed.data;
         try {
-          const { rows } = await sql<{
-            id: string;
-            name: string;
-            email: string;
-            password: string;
-          }>`
-            SELECT id, name, email, password FROM users
-            WHERE email = ${email.toLowerCase()}
-          `;
-          const user = rows[0];
+          const [user] = await runQuery(() =>
+            getDb()
+              .select({
+                id: users.id,
+                name: users.name,
+                email: users.email,
+                password: users.password,
+              })
+              .from(users)
+              .where(eq(users.email, email.toLowerCase())),
+          );
           if (!user || !(await bcrypt.compare(password, user.password))) return null;
 
           return {
@@ -67,11 +70,12 @@ export const auth = cache(async () => {
   if (!session?.user?.id) return null;
   const { id } = session.user;
 
-  const { rows } = await sql<{ role: string | null; isAdmin: boolean }>`
-    SELECT role, is_admin AS "isAdmin"
-    FROM users WHERE id = ${id}
-  `;
-  const permissions = rows[0];
+  const [permissions] = await runQuery(() =>
+    getDb()
+      .select({ role: users.role, isAdmin: users.is_admin })
+      .from(users)
+      .where(eq(users.id, id)),
+  );
   if (!permissions) return null;
 
   const { role, isAdmin } = permissions;

@@ -4,9 +4,10 @@ import { test } from 'node:test';
 import vm from 'node:vm';
 import * as effect from 'effect';
 import * as drizzle from 'drizzle-orm';
-import { drizzleExecutor } from '../drizzle-database.ts';
+import { drizzleReads } from '../drizzle-database.ts';
 import ts from 'typescript';
 import * as utils from '../../app/lib/utils.ts';
+import * as schema from '../../app/lib/db-schema.ts';
 import type { ScheduleView } from '../../app/lib/schedule';
 import { postgresFixture } from './postgres.ts';
 
@@ -28,7 +29,8 @@ function readSchedule(run: (statement: string, values: string[]) => Promise<{ ro
   vm.runInNewContext(source, {
     exports,
     require(name: string) {
-      if (name === './db') return drizzleExecutor(run);
+      if (name === './db') return drizzleReads(run);
+      if (name === './db-schema') return schema;
       if (name === 'drizzle-orm') return drizzle;
       if (name === 'next/cache') return { unstable_noStore() {} };
       if (name === 'effect') return effect;
@@ -120,7 +122,17 @@ test('invalid schedule rows and query failures keep a typed cause', async () => 
     },
   );
   await assert.rejects(
-    readSchedule(async () => ({ rows: [{}] }))(member, 'upcoming', now),
+    readSchedule(async () => ({
+      rows: [
+        {
+          id: shiftId(11),
+          name: 'Invalid date',
+          date: 'not-a-date',
+          type: 4,
+          start_work_time: null,
+        },
+      ],
+    }))(member, 'upcoming', now),
     (error) => {
       assert.ok(error instanceof Error && '_tag' in error);
       assert.equal(error._tag, 'ScheduleReadError');

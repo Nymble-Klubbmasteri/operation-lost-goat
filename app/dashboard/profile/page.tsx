@@ -16,6 +16,7 @@ export default async function Page() {
   }
 
   const user = await fetchUserById(session.user.id);
+  if (!user) notFound();
 
   return (
     <main>

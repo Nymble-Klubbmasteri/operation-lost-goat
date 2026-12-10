@@ -1,5 +1,6 @@
-import { sql } from 'drizzle-orm';
+import { and, asc, desc, gte, sql } from 'drizzle-orm';
 import { getDb, runQuery } from './db';
+import { events } from './db-schema';
 import { Data, Effect, Schema } from 'effect';
 import { unstable_noStore as noStore } from 'next/cache';
 import { CalendarDate } from './calendar-date';
@@ -28,17 +29,25 @@ export const loadSchedule = Effect.fn('loadSchedule')(function* (
   const result = yield* Effect.tryPromise({
     try: () =>
       runQuery(() =>
-        getDb().execute(sql`
-      SELECT id, name, events.date, type, start_work_time
-      FROM events
-      WHERE ${userId} = ANY(workers)
-        AND (${view}::text = 'all'
-          OR events.date >= ${stockholmCalendarDate(now)}::date)
-      ORDER BY events.date DESC, id
-    `),
+        getDb()
+          .select({
+            id: events.id,
+            name: events.name,
+            date: events.date,
+            type: events.type,
+            start_work_time: events.start_work_time,
+          })
+          .from(events)
+          .where(
+            and(
+              sql`${userId} = ANY(${events.workers})`,
+              view === 'upcoming' ? gte(events.date, stockholmCalendarDate(now)) : undefined,
+            ),
+          )
+          .orderBy(desc(events.date), asc(events.id)),
       ),
     catch: readError,
   });
 
-  return yield* decodeSchedule(result.rows).pipe(Effect.mapError(readError));
+  return yield* decodeSchedule(result).pipe(Effect.mapError(readError));
 });

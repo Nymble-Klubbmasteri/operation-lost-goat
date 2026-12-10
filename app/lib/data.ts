@@ -4,18 +4,28 @@ import {
   count,
   desc,
   eq,
+  exists,
   getTableColumns,
   gte,
   ilike,
   inArray,
   or,
   sql,
+  sum,
 } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { getDb, runQuery } from './db';
-import { events, items, logs, settings, streck, users } from './db-schema';
+import {
+  events,
+  items,
+  logs,
+  picklist_items,
+  settings,
+  streck,
+  time_reports,
+  users,
+} from './db-schema';
 import { stockholmCalendarDate } from './utils';
-import type { User, UserForm, EventForm, TimeReport, PicklistItem } from '@/app/lib/definitions';
 import { unstable_noStore as noStore } from 'next/cache';
 import { reportUnexpectedError } from './report-unexpected-error';
 
@@ -24,32 +34,28 @@ const ITEMS_PER_PAGE = 7;
 export async function fetchUserById(id: string) {
   noStore();
   try {
-    const data = await runQuery(() =>
-      getDb().execute<UserForm>(sql`
-      SELECT
-        id,
-        name,
-        email,
-        balance,
-        role,
-        is_admin AS "isAdmin",
-        image_nice_url,
-        image_chaotic_url,
-        nickname,
-        likes,
-        dislikes,
-        title,
-        priority,
-        food_pref
-      FROM users
-      WHERE users.id = ${id};
-    `),
+    const rows = await runQuery(() =>
+      getDb()
+        .select({
+          id: users.id,
+          name: users.name,
+          email: users.email,
+          balance: users.balance,
+          role: users.role,
+          isAdmin: users.is_admin,
+          image_nice_url: users.image_nice_url,
+          image_chaotic_url: users.image_chaotic_url,
+          nickname: users.nickname,
+          likes: users.likes,
+          dislikes: users.dislikes,
+          title: users.title,
+          priority: users.priority,
+          food_pref: users.food_pref,
+        })
+        .from(users)
+        .where(eq(users.id, id)),
     );
-
-    const user = data.rows.map((user) => ({
-      ...user,
-    }));
-    return user[0];
+    return rows.at(0);
   } catch (error) {
     throw new Error('Failed to fetch user.', { cause: error });
   }
@@ -59,31 +65,18 @@ export async function fetchEventById(id: string, viewerId: string | null = null)
   noStore();
 
   try {
-    const data = await runQuery(() =>
-      getDb().execute<EventForm>(sql`
-      SELECT
-        events.id,
-        events.name,
-        events.date,
-        events.start_work_time,
-        events.start_event_time,
-        events.end_work_time,
-        events.end_event_time,
-        events.locations,
-        events.responsible,
-        events.type,
-        events.sought_workers,
-        events.notes,
-        events.workers,
-        events.reserves,
-        events.payment
-      FROM events
-      WHERE events.id = ${id}
-        AND (${viewerId}::uuid IS NULL OR EXISTS (SELECT 1 FROM users WHERE id = ${viewerId}));
-    `),
-    );
-
-    return data.rows[0];
+    const rows = await runQuery(() => {
+      const db = getDb();
+      const viewer =
+        viewerId === null
+          ? undefined
+          : exists(db.select({ id: users.id }).from(users).where(eq(users.id, viewerId)));
+      return db
+        .select()
+        .from(events)
+        .where(and(eq(events.id, id), viewer));
+    });
+    return rows.at(0);
   } catch (error) {
     throw new Error('Failed to fetch event.', { cause: error });
   }
@@ -116,10 +109,8 @@ export async function fetchItems() {
 
 export async function getUser(email: string) {
   try {
-    const user = await runQuery(() =>
-      getDb().execute(sql`SELECT * FROM users WHERE email=${email}`),
-    );
-    return user.rows[0] as User;
+    const rows = await runQuery(() => getDb().select().from(users).where(eq(users.email, email)));
+    return rows.at(0);
   } catch (error) {
     throw new Error('Failed to fetch user.', { cause: error });
   }
@@ -272,20 +263,13 @@ export async function fetchFilteredEventsAdmin(
 export async function fetchTimeReport(event_id: string, user_id: string) {
   noStore();
   try {
-    const report = await runQuery(() =>
-      getDb().execute<TimeReport>(sql`
-      SELECT
-        event_id,
-        user_id,
-        start_time,
-        end_time
-      FROM time_reports
-      WHERE
-        (event_id = ${event_id}) AND (user_id = ${user_id});
-    `),
+    const [report] = await runQuery(() =>
+      getDb()
+        .select()
+        .from(time_reports)
+        .where(and(eq(time_reports.event_id, event_id), eq(time_reports.user_id, user_id))),
     );
-
-    return report.rows.length != 0 ? report.rows[0] : null;
+    return report ?? null;
   } catch (error) {
     throw new Error('Failed to fetch balance', { cause: error });
   }
@@ -417,16 +401,12 @@ export const getSkoldCode = () => getSetting('skold_kod');
 export async function fetchBank() {
   noStore();
   try {
-    const result = await runQuery(() =>
-      getDb().execute(sql`
-      SELECT
-        COALESCE(SUM(u.balance), 0) as bank_amount
-      FROM
-        users u
-    `),
+    const [bank] = await runQuery(() =>
+      getDb()
+        .select({ bank_amount: sql`coalesce(${sum(users.balance)}, 0)`.mapWith(String) })
+        .from(users),
     );
-
-    return result.rows[0];
+    return bank;
   } catch (error) {
     reportUnexpectedError(error);
   }
@@ -435,21 +415,13 @@ export async function fetchBank() {
 export async function fetchPicklist(event_id: string) {
   noStore();
   try {
-    const picklist = await runQuery(() =>
-      getDb().execute<PicklistItem>(sql`
-      SELECT
-        picklist_items.item_id,
-        items.name,
-        picklist_items.count
-      FROM
-        picklist_items INNER JOIN items
-        ON picklist_items.item_id = items.id
-      WHERE
-        picklist_items.event_id = ${event_id};
-    `),
+    return await runQuery(() =>
+      getDb()
+        .select({ item_id: picklist_items.item_id, name: items.name, count: picklist_items.count })
+        .from(picklist_items)
+        .innerJoin(items, eq(picklist_items.item_id, items.id))
+        .where(eq(picklist_items.event_id, event_id)),
     );
-
-    return picklist.rows === undefined ? [] : picklist.rows;
   } catch (error) {
     throw new Error('Failed to fetch picklist', { cause: error });
   }
