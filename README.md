@@ -20,42 +20,43 @@ This project uses [`next/font`](https://nextjs.org/docs/basic-features/font-opti
 ## Database migrations
 
 Set `MIGRATION_DATABASE_URL` to a direct PostgreSQL connection for the intended
-database, using a role with schema change permissions. dbmate tracks applied
-versions in `schema_migrations`. Seed the base tables before applying migrations
-to a fresh development database.
+database, using a role with schema change permissions. For hosted databases,
+use TLS and the direct connection provided by the host. The app keeps using
+its existing database connection. Run migrations separately from Vercel
+deployments.
 
-### Roll out migration 001
+### Start an empty database
 
-The previous release reads `users.admin`. The new release reads `users.is_admin`.
-Stage the reviewed build with Production settings and leave the live domain on
-the current release until the migration is done. Vercel supports staging a
-production build with `vercel --prod --skip-domain` and switching to it with
-`vercel promote`. Schedule the schema change and promotion together. The old
-release can fail during the interval between those steps.
+Run `npm run db:migrate` to install the schema and apply any later migrations.
+The baseline uses the PostgreSQL `uuid-ossp` extension for UUID defaults.
 
-1. Confirm the Vercel Production database, record the number of users whose
-   `admin` value is exactly `'Yes'`, and confirm that `001` is pending.
-2. Run the migration and confirm it is recorded.
+### Adopt Drizzle on the existing database
 
-   ```bash
-   npm ci --ignore-scripts
-   npm run db:status
-   npm run db:migrate
-   npm run db:status -- --exit-code
-   ```
+Run these commands once after confirming the connection points to the intended
+database.
 
-3. Confirm `SELECT count(*) FROM users WHERE is_admin` matches the earlier count.
-   Promote the staged deployment and verify that the dashboard permissions load.
+```bash
+npm run db:baseline -- --check
+npm run db:baseline
+npm run db:status -- --exit-code
+```
 
-The migration sets `is_admin` to true for exactly `'Yes'` and false for every
-other legacy value, including null. It replaces the text column in one
-transaction. The migration aborts if it waits more than five seconds for a
-table lock.
+The first command checks the schema and dbmate history in a read-only
+transaction. The second records `0000_baseline` in Drizzle's migration history
+without replaying its SQL. Application tables and the old `schema_migrations`
+history stay intact. The original permissions migration is archived at
+`migrations/001_auth_permissions.sql`.
 
-To return to the previous release, confirm `001` is the latest applied migration,
-run `npm run db:rollback`, and switch back to the previous deployment in the
-same cutover. Rollback restores the original column shape and maps current
-booleans to `'Yes'` and `'No'`.
+### Make a schema change
+
+1. Edit `app/lib/db-schema.ts` and run `npm run db:generate -- --name <change>`.
+2. Review and commit the SQL and metadata in `drizzle/`. CI checks the migration
+   history and catches schema edits that still need a generated migration.
+3. Rehearse `npm run db:migrate` on a disposable database before running it
+   against the intended database. Confirm with `npm run db:status -- --exit-code`.
+   Time schema changes with application deployment when the code depends on them.
+
+Keep applied SQL intact. Use a new reviewed migration to undo a schema change.
 
 ## Error monitoring
 
@@ -99,7 +100,7 @@ that needs PostgreSQL. Both are picked up by the existing commands.
 To run the PostgreSQL suite locally, start a disposable PostgreSQL 17 container
 with a port published on loopback. Set `POSTGRES_TEST_CONTAINER` to its name or
 ID and `POSTGRES_TEST_DATABASE_URL` to the URL for that published port. Each
-suite uses its own temporary schema and drops it when the suite ends.
+suite uses temporary schemas or databases and drops them when the suite ends.
 
 `npm run build` runs Oxlint and the formatting check before building Next.js.
 A full build still requires the application environment variables.

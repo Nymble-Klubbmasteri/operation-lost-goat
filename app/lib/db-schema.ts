@@ -1,4 +1,4 @@
-// Database schema from PostgreSQL. Update this file alongside dbmate migrations.
+// Drizzle schema. Generate a reviewed migration when changing database structure.
 import {
   pgTable,
   check,
