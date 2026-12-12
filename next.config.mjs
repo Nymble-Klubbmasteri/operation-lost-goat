@@ -31,7 +31,11 @@ const uploadSourceMaps = Boolean(
 export default async function configureNext(phase) {
   const config = { ...nextConfig };
   const vercelBuild =
-    process.env.VERCEL || process.env.VERCEL_ENV || process.env.NEXT_PUBLIC_VERCEL_ENV;
+    process.env.VERCEL ||
+    process.env.VERCEL_TARGET_ENV ||
+    process.env.NEXT_PUBLIC_VERCEL_TARGET_ENV ||
+    process.env.VERCEL_ENV ||
+    process.env.NEXT_PUBLIC_VERCEL_ENV;
   if (phase === PHASE_PRODUCTION_BUILD && vercelBuild) {
     const migrationCommit = await verifyRelease();
     if (migrationCommit) {

@@ -13,6 +13,8 @@ const noRequest: typeof fetch = async () => assert.fail('Unexpected GitHub reque
 
 test('only production Git deployments from main check the migration workflow', async () => {
   await verifyRelease({ VERCEL_ENV: 'preview' }, noRequest);
+  await verifyRelease({ ...production, VERCEL_TARGET_ENV: 'preview' }, noRequest);
+  await verifyRelease({ ...production, VERCEL_GIT_PULL_REQUEST_ID: '58' }, noRequest);
   await assert.rejects(verifyRelease({}, noRequest), /requires a Vercel Git deployment/);
   await assert.rejects(
     verifyRelease({ ...production, VERCEL_GIT_COMMIT_REF: 'other' }, noRequest),
