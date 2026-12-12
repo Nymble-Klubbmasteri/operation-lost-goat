@@ -60,16 +60,14 @@ history stay intact. The original permissions migration is archived at
 2. Restrict the GitHub environment `production-migrations` to deployments from
    `main` and set its `MIGRATION_DATABASE_URL` secret to the direct production
    connection for the migration role.
-3. After the first successful run of **Apply production database migrations**
-   on `main`, select that GitHub job as a required [Vercel Deployment
-   Check](https://vercel.com/docs/deployment-checks). Keep production domain
-   assignment enabled. Complete this setup before merging a schema change
-   that the app depends on.
+3. Keep the GitHub repository public so Vercel's build can read the workflow
+   status. The production build command in `vercel.json` verifies that the
+   workflow succeeded for the exact commit before Vercel can release it.
 
-Each push to `main` runs the migrations and verifies the recorded history.
-Vercel can build in parallel and promotes the new release once the check passes.
-Preview builds use their ordinary workflow. If a migration fails, the current
-release continues serving traffic. Address the failure and rerun the GitHub job.
+Each push to `main` runs migrations and verifies the recorded history. Preview
+builds skip the release check. If the migration job fails or verification times
+out, the current release continues serving traffic. Fix the issue, rerun the
+migration job if needed, and redeploy the same commit in Vercel.
 
 Keep applied SQL intact. Use a new reviewed migration to undo a schema change.
 
