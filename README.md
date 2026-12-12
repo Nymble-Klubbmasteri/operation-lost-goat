@@ -162,3 +162,5 @@ excluded through `.gitignore` and the tools' `ignorePatterns` settings.
 - [x] Likes/Dislikes
 - [x] Utsida
 - [x] Hur många streck streckades senaste 24 timmarna
+
+<!-- Vercel preview build comparison. -->
