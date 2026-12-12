@@ -11,18 +11,44 @@ const production = {
 const noWait = async () => {};
 const noRequest: typeof fetch = async () => assert.fail('Unexpected GitHub request');
 
-test('only production Git deployments from main check the migration workflow', async () => {
+test('preview builds skip the migration check and production requires a Git commit', async () => {
   await verifyRelease({ VERCEL_ENV: 'preview' }, noRequest);
   await verifyRelease({ ...production, VERCEL_TARGET_ENV: 'preview' }, noRequest);
-  await verifyRelease(
-    { ...production, VERCEL_GIT_COMMIT_REF: 'feature', VERCEL_GIT_PULL_REQUEST_ID: '58' },
-    noRequest,
-  );
-  await assert.rejects(verifyRelease({}, noRequest), /requires a Vercel Git deployment/);
   await assert.rejects(
-    verifyRelease({ ...production, VERCEL_GIT_COMMIT_REF: 'other' }, noRequest),
-    /requires a Vercel Git deployment/,
+    verifyRelease({ ...production, VERCEL_GIT_COMMIT_SHA: 'invalid' }, noRequest),
+    /requires a Git commit SHA/,
   );
+});
+
+test('GitHub deployment metadata distinguishes production and preview when Vercel omits its target', async () => {
+  const env = { VERCEL_GIT_COMMIT_SHA: sha };
+  const record = (environment: string, login = 'vercel[bot]') => ({
+    environment,
+    sha,
+    creator: { login },
+  });
+
+  await verifyRelease(env, async (url) => {
+    const request = new URL(String(url));
+    assert.ok(request.pathname.endsWith('/deployments'));
+    assert.equal(request.searchParams.get('sha'), sha);
+    return Response.json([record('Preview'), record('Production', 'another-account')]);
+  });
+
+  await assert.rejects(
+    verifyRelease(env, async () => Response.json([record('Preview', 'another-account')])),
+    /Could not verify the Vercel deployment target/,
+  );
+
+  const verified = await verifyRelease(env, async (url) => {
+    if (new URL(String(url)).pathname.endsWith('/deployments')) {
+      return Response.json([record('Production'), record('Preview')]);
+    }
+    return Response.json({
+      workflow_runs: [{ head_sha: sha, status: 'completed', conclusion: 'success' }],
+    });
+  });
+  assert.equal(verified, sha);
 });
 
 test('the release waits for the migration run for its exact commit', async () => {

@@ -1,7 +1,23 @@
+import { execFileSync } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 
-const workflow =
-  'https://api.github.com/repos/Nymble-Klubbmasteri/operation-lost-goat/actions/workflows/production-migrations.yml/runs';
+const repository = 'https://api.github.com/repos/Nymble-Klubbmasteri/operation-lost-goat';
+
+/** @param {URL} url
+ * @param {typeof fetch} request
+ */
+async function githubStatus(url, request) {
+  const response = await request(url, {
+    headers: { Accept: 'application/vnd.github+json' },
+    signal: AbortSignal.timeout(5_000),
+  });
+  if (!response.ok) {
+    throw new Error(
+      'GitHub deployment verification request failed with HTTP ' + response.status + '.',
+    );
+  }
+  return response.json();
+}
 
 /** @param {Record<string, string | undefined>} env
  * @param {typeof fetch} request
@@ -13,24 +29,34 @@ export async function verifyRelease(env = process.env, request = fetch, wait = d
     env.NEXT_PUBLIC_VERCEL_TARGET_ENV ||
     env.VERCEL_ENV ||
     env.NEXT_PUBLIC_VERCEL_ENV;
+  if (target === 'preview' || target === 'development') return;
+
   const branch = env.VERCEL_GIT_COMMIT_REF || env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_REF;
-  const sha = env.VERCEL_GIT_COMMIT_SHA || env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA;
-  if (
-    target === 'preview' ||
-    target === 'development' ||
-    (branch && branch !== 'main' && env.VERCEL_GIT_PULL_REQUEST_ID)
-  ) {
-    return;
-  }
-  if (target !== 'production' || branch !== 'main' || !sha || !/^[0-9a-f]{40}$/.test(sha)) {
-    throw new Error(
-      'Production migration verification requires a Vercel Git deployment from main.',
-    );
+  const sha =
+    env.VERCEL_GIT_COMMIT_SHA ||
+    env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA ||
+    execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+  if (!/^[0-9a-f]{40}$/.test(sha)) {
+    throw new Error('Production migration verification requires a Git commit SHA.');
   }
 
-  const url = new URL(workflow);
+  if (target !== 'production' || (branch && branch !== 'main')) {
+    // The GitHub integration records its deployment even when the build omits its target.
+    const url = new URL(repository + '/deployments');
+    url.searchParams.set('sha', sha);
+    const deployments = await githubStatus(url, request);
+    const vercel = deployments.filter(
+      (deployment) => deployment.creator?.login === 'vercel[bot]' && deployment.sha === sha,
+    );
+    if (!vercel.some(({ environment }) => environment === 'Production')) {
+      if (vercel.some(({ environment }) => environment === 'Preview')) return;
+      throw new Error('Could not verify the Vercel deployment target for ' + sha + '.');
+    }
+  }
+
+  const url = new URL(repository + '/actions/workflows/production-migrations.yml/runs');
   url.search = new URLSearchParams({
-    branch,
+    branch: 'main',
     event: 'push',
     head_sha: sha,
     per_page: '1',
@@ -39,15 +65,7 @@ export async function verifyRelease(env = process.env, request = fetch, wait = d
   for (let attempt = 0; attempt < 12; attempt++) {
     if (attempt > 0) await wait(10_000);
 
-    const response = await request(url, {
-      headers: { Accept: 'application/vnd.github+json' },
-      signal: AbortSignal.timeout(5_000),
-    });
-    if (!response.ok) {
-      throw new Error('GitHub migration status request failed with HTTP ' + response.status + '.');
-    }
-
-    const { workflow_runs: runs } = await response.json();
+    const { workflow_runs: runs } = await githubStatus(url, request);
     const run = runs[0];
     if (!run || run.status !== 'completed') continue;
     if (run.head_sha !== sha || run.conclusion !== 'success') {
