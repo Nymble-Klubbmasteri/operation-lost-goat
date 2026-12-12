@@ -23,3 +23,5 @@ export async function runQuery<Result>(query: () => PromiseLike<Result>): Promis
     throw error;
   }
 }
+
+// Vercel preview build comparison.
