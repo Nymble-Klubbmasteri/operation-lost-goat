@@ -15,7 +15,13 @@ export async function verifyRelease(env = process.env, request = fetch, wait = d
     env.NEXT_PUBLIC_VERCEL_ENV;
   const branch = env.VERCEL_GIT_COMMIT_REF || env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_REF;
   const sha = env.VERCEL_GIT_COMMIT_SHA || env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA;
-  if (target === 'preview' || target === 'development' || env.VERCEL_GIT_PULL_REQUEST_ID) return;
+  if (
+    target === 'preview' ||
+    target === 'development' ||
+    (branch && branch !== 'main' && env.VERCEL_GIT_PULL_REQUEST_ID)
+  ) {
+    return;
+  }
   if (target !== 'production' || branch !== 'main' || !sha || !/^[0-9a-f]{40}$/.test(sha)) {
     throw new Error(
       'Production migration verification requires a Vercel Git deployment from main.',

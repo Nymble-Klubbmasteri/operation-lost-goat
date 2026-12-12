@@ -14,7 +14,10 @@ const noRequest: typeof fetch = async () => assert.fail('Unexpected GitHub reque
 test('only production Git deployments from main check the migration workflow', async () => {
   await verifyRelease({ VERCEL_ENV: 'preview' }, noRequest);
   await verifyRelease({ ...production, VERCEL_TARGET_ENV: 'preview' }, noRequest);
-  await verifyRelease({ ...production, VERCEL_GIT_PULL_REQUEST_ID: '58' }, noRequest);
+  await verifyRelease(
+    { ...production, VERCEL_GIT_COMMIT_REF: 'feature', VERCEL_GIT_PULL_REQUEST_ID: '58' },
+    noRequest,
+  );
   await assert.rejects(verifyRelease({}, noRequest), /requires a Vercel Git deployment/);
   await assert.rejects(
     verifyRelease({ ...production, VERCEL_GIT_COMMIT_REF: 'other' }, noRequest),
@@ -26,7 +29,7 @@ test('the release waits for the migration run for its exact commit', async () =>
   let requests = 0;
   let waits = 0;
   const verified = await verifyRelease(
-    production,
+    { ...production, VERCEL_GIT_PULL_REQUEST_ID: '58' },
     async (url) => {
       const request = new URL(String(url));
       assert.ok(request.pathname.endsWith('/production-migrations.yml/runs'));
