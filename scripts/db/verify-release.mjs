@@ -1,14 +1,15 @@
 import { execFileSync } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
+import { pathToFileURL } from 'node:url';
 
 const workflow =
   'https://api.github.com/repos/Nymble-Klubbmasteri/operation-lost-goat/actions/workflows/production-migrations.yml/runs';
 
-export async function verifyRelease(
-  env: Record<string, string | undefined> = process.env,
-  request = fetch,
-  wait: (ms: number) => Promise<unknown> = delay,
-) {
+/** @param {Record<string, string | undefined>} env
+ * @param {typeof fetch} request
+ * @param {(ms: number) => Promise<unknown>} wait
+ */
+export async function verifyRelease(env = process.env, request = fetch, wait = delay) {
   const { VERCEL_ENV: target, VERCEL_GIT_COMMIT_REF: branch, VERCEL_GIT_COMMIT_SHA: sha } = env;
   if (target === 'preview' || target === 'development') return;
   if (target !== 'production' || branch !== 'main' || !sha || !/^[0-9a-f]{40}$/.test(sha)) {
@@ -36,9 +37,7 @@ export async function verifyRelease(
       throw new Error('GitHub migration status request failed with HTTP ' + response.status + '.');
     }
 
-    const { workflow_runs: runs } = (await response.json()) as {
-      workflow_runs: { head_sha: string; status: string; conclusion: string | null }[];
-    };
+    const { workflow_runs: runs } = await response.json();
     const run = runs[0];
     if (!run || run.status !== 'completed') continue;
     if (run.head_sha !== sha || run.conclusion !== 'success') {
@@ -52,7 +51,7 @@ export async function verifyRelease(
   throw new Error('Timed out waiting for the production migration workflow for ' + sha + '.');
 }
 
-if (import.meta.main) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const {
     VERCEL_ENV,
     VERCEL_TARGET_ENV,

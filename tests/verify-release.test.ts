@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { verifyRelease } from '../scripts/db/verify-release.mts';
+import { verifyRelease } from '../scripts/db/verify-release.mjs';
 
 const sha = 'a'.repeat(40);
 const production = {
