@@ -10,31 +10,9 @@ export function sqlLiteral(value: SqlValue): string {
   return value === null ? 'NULL' : `'${String(value).replaceAll("'", "''")}'`;
 }
 
-export function migrationRunner(schema: string) {
-  const fixtureUrl = process.env.POSTGRES_TEST_DATABASE_URL;
-  assert.ok(
-    fixtureUrl,
-    'Set POSTGRES_TEST_DATABASE_URL to the disposable container’s published port',
-  );
-  const url = new URL(fixtureUrl);
-  assert.ok(
-    ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname),
-    'Use a loopback connection for the PostgreSQL fixture',
-  );
-  url.searchParams.set('search_path', schema);
-
-  const runCommand = promisify(execFile);
-  return (script: 'db:status' | 'db:migrate' | 'db:rollback', ...args: string[]) =>
-    runCommand('npm', ['run', script, '--', ...args], {
-      env: { ...process.env, MIGRATION_DATABASE_URL: url.href },
-      timeout: 20_000,
-    });
-}
-
-export function postgresFixture(setup: string) {
+function psqlConnection(database = 'postgres') {
   const container = process.env.POSTGRES_TEST_CONTAINER;
   assert.ok(container, 'Set POSTGRES_TEST_CONTAINER to a disposable PostgreSQL container');
-  const schema = `test_${randomUUID().replaceAll('-', '')}`;
 
   const args = [
     'exec',
@@ -44,11 +22,13 @@ export function postgresFixture(setup: string) {
     '-XAtq',
     '-U',
     'postgres',
+    '-d',
+    database,
     '-v',
     'ON_ERROR_STOP=1',
   ];
 
-  function psql(statement: string): Promise<string> {
+  return (statement: string): Promise<string> => {
     return new Promise((resolve, reject) => {
       const child = execFile(
         'docker',
@@ -61,9 +41,15 @@ export function postgresFixture(setup: string) {
       );
       // The subprocess can exit before reading stdin. Its exit error carries the diagnostic.
       child.stdin?.on('error', () => {});
-      child.stdin?.end(`SET search_path TO ${schema};\n${statement}\n`);
+      child.stdin?.end(statement + '\n');
     });
-  }
+  };
+}
+
+export function postgresFixture(setup: string) {
+  const schema = `test_${randomUUID().replaceAll('-', '')}`;
+  const connection = psqlConnection();
+  const psql = (statement: string) => connection(`SET search_path TO ${schema};\n${statement}`);
 
   before(() => psql(`CREATE SCHEMA ${schema};\n${setup}`));
   after(() => psql(`DROP SCHEMA IF EXISTS ${schema} CASCADE;`));
@@ -82,4 +68,35 @@ export function postgresFixture(setup: string) {
   }
 
   return { schema, psql, execute, query };
+}
+
+export function migrationFixture(setup = '') {
+  const fixtureUrl = process.env.POSTGRES_TEST_DATABASE_URL;
+  assert.ok(
+    fixtureUrl,
+    'Set POSTGRES_TEST_DATABASE_URL to the disposable container’s published port',
+  );
+  const url = new URL(fixtureUrl);
+  assert.ok(['localhost', '127.0.0.1', '[::1]'].includes(url.hostname));
+
+  const database = `test_migrations_${randomUUID().replaceAll('-', '')}`;
+  url.pathname = '/' + database;
+  const server = psqlConnection();
+  const psql = psqlConnection(database);
+  before(async () => {
+    await server('CREATE DATABASE ' + database);
+    if (setup) await psql(setup);
+  });
+  after(() => server('DROP DATABASE IF EXISTS ' + database));
+
+  const runCommand = promisify(execFile);
+  function runner(root = process.cwd()) {
+    return (command: 'status' | 'migrate' | 'baseline', ...flags: string[]) =>
+      runCommand(process.execPath, ['scripts/db/migrate.mts', command, ...flags], {
+        cwd: root,
+        env: { ...process.env, MIGRATION_DATABASE_URL: url.href },
+        timeout: 20_000,
+      });
+  }
+  return { psql, run: runner(), runner };
 }
