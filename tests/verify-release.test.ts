@@ -23,7 +23,7 @@ test('only production Git deployments from main check the migration workflow', a
 test('the release waits for the migration run for its exact commit', async () => {
   let requests = 0;
   let waits = 0;
-  await verifyRelease(
+  const verified = await verifyRelease(
     production,
     async (url) => {
       const request = new URL(String(url));
@@ -46,6 +46,7 @@ test('the release waits for the migration run for its exact commit', async () =>
       waits++;
     },
   );
+  assert.equal(verified, sha);
   assert.equal(requests, 2);
   assert.equal(waits, 1);
 });

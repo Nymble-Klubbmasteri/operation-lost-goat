@@ -1,6 +1,4 @@
-import { execFileSync } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
-import { pathToFileURL } from 'node:url';
 
 const workflow =
   'https://api.github.com/repos/Nymble-Klubbmasteri/operation-lost-goat/actions/workflows/production-migrations.yml/runs';
@@ -10,7 +8,9 @@ const workflow =
  * @param {(ms: number) => Promise<unknown>} wait
  */
 export async function verifyRelease(env = process.env, request = fetch, wait = delay) {
-  const { VERCEL_ENV: target, VERCEL_GIT_COMMIT_REF: branch, VERCEL_GIT_COMMIT_SHA: sha } = env;
+  const target = env.VERCEL_ENV || env.NEXT_PUBLIC_VERCEL_ENV;
+  const branch = env.VERCEL_GIT_COMMIT_REF || env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_REF;
+  const sha = env.VERCEL_GIT_COMMIT_SHA || env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA;
   if (target === 'preview' || target === 'development') return;
   if (target !== 'production' || branch !== 'main' || !sha || !/^[0-9a-f]{40}$/.test(sha)) {
     throw new Error(
@@ -45,37 +45,8 @@ export async function verifyRelease(env = process.env, request = fetch, wait = d
     }
 
     console.log('Production migrations verified for ' + sha + '.');
-    return;
+    return sha;
   }
 
   throw new Error('Timed out waiting for the production migration workflow for ' + sha + '.');
-}
-
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const {
-    VERCEL_ENV,
-    VERCEL_TARGET_ENV,
-    NEXT_PUBLIC_VERCEL_ENV,
-    VERCEL_GIT_COMMIT_REF,
-    NEXT_PUBLIC_VERCEL_GIT_COMMIT_REF,
-    VERCEL_GIT_COMMIT_SHA,
-    NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA,
-  } = process.env;
-  const target = VERCEL_ENV || NEXT_PUBLIC_VERCEL_ENV || VERCEL_TARGET_ENV;
-
-  if (target !== 'preview' && target !== 'development') {
-    const branch =
-      VERCEL_GIT_COMMIT_REF ||
-      NEXT_PUBLIC_VERCEL_GIT_COMMIT_REF ||
-      execFileSync('git', ['symbolic-ref', '--short', 'HEAD'], { encoding: 'utf8' }).trim();
-    const sha =
-      VERCEL_GIT_COMMIT_SHA ||
-      NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA ||
-      execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
-    await verifyRelease({
-      VERCEL_ENV: target || (branch === 'main' ? 'production' : 'preview'),
-      VERCEL_GIT_COMMIT_REF: branch,
-      VERCEL_GIT_COMMIT_SHA: sha,
-    });
-  }
 }

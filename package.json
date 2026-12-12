@@ -4,7 +4,6 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build:vercel": "node scripts/db/verify-release.mjs && npm run build",
     "build": "npm run lint && npm run format:check && next build",
     "start": "next start",
     "lint": "oxlint --deny-warnings .",

@@ -1,3 +1,6 @@
+import { PHASE_PRODUCTION_BUILD } from 'next/constants.js';
+import { verifyRelease } from './scripts/db/verify-release.mjs';
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   images: {
@@ -25,9 +28,26 @@ const uploadSourceMaps = Boolean(
   process.env.SENTRY_PROJECT,
 );
 
-export default uploadSourceMaps
-  ? (await import('@sentry/nextjs/config')).withSentryConfig(nextConfig, {
-      suppressOnRouterTransitionStartWarning: true,
-      telemetry: false,
-    })
-  : nextConfig;
+export default async function configureNext(phase) {
+  const config = { ...nextConfig };
+  const vercelBuild =
+    process.env.VERCEL || process.env.VERCEL_ENV || process.env.NEXT_PUBLIC_VERCEL_ENV;
+  if (phase === PHASE_PRODUCTION_BUILD && vercelBuild) {
+    const migrationCommit = await verifyRelease();
+    if (migrationCommit) {
+      config.headers = async () => [
+        {
+          source: '/',
+          headers: [{ key: 'X-NKM-Migration-Commit', value: migrationCommit }],
+        },
+      ];
+    }
+  }
+
+  return uploadSourceMaps
+    ? (await import('@sentry/nextjs/config')).withSentryConfig(config, {
+        suppressOnRouterTransitionStartWarning: true,
+        telemetry: false,
+      })
+    : config;
+}

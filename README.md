@@ -61,8 +61,9 @@ history stay intact. The original permissions migration is archived at
    `main` and set its `MIGRATION_DATABASE_URL` secret to the direct production
    connection for the migration role.
 3. Keep the GitHub repository public so Vercel's build can read the workflow
-   status. The production build command in `vercel.json` verifies that the
-   workflow succeeded for the exact commit before Vercel can release it.
+   status. The Next.js configuration verifies that the workflow succeeded for
+   the exact commit before Vercel can release it. The homepage's
+   `X-NKM-Migration-Commit` response header records that commit.
 
 Each push to `main` runs migrations and verifies the recorded history. Preview
 builds skip the release check. If the migration job fails or verification times
