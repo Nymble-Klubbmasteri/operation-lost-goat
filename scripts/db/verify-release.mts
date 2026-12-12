@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const workflow =
@@ -51,4 +52,31 @@ export async function verifyRelease(
   throw new Error('Timed out waiting for the production migration workflow for ' + sha + '.');
 }
 
-if (import.meta.main) await verifyRelease();
+if (import.meta.main) {
+  const {
+    VERCEL_ENV,
+    VERCEL_TARGET_ENV,
+    NEXT_PUBLIC_VERCEL_ENV,
+    VERCEL_GIT_COMMIT_REF,
+    NEXT_PUBLIC_VERCEL_GIT_COMMIT_REF,
+    VERCEL_GIT_COMMIT_SHA,
+    NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA,
+  } = process.env;
+  const target = VERCEL_ENV || NEXT_PUBLIC_VERCEL_ENV || VERCEL_TARGET_ENV;
+
+  if (target !== 'preview' && target !== 'development') {
+    const branch =
+      VERCEL_GIT_COMMIT_REF ||
+      NEXT_PUBLIC_VERCEL_GIT_COMMIT_REF ||
+      execFileSync('git', ['symbolic-ref', '--short', 'HEAD'], { encoding: 'utf8' }).trim();
+    const sha =
+      VERCEL_GIT_COMMIT_SHA ||
+      NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA ||
+      execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+    await verifyRelease({
+      VERCEL_ENV: target || (branch === 'main' ? 'production' : 'preview'),
+      VERCEL_GIT_COMMIT_REF: branch,
+      VERCEL_GIT_COMMIT_SHA: sha,
+    });
+  }
+}
